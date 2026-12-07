@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>일정판</title>
+<!-- 2026-12-07 「이모저모」: GitHub Pages(daily-board) 일정판 여는 틀. 링크 # 뒤 열쇠(k=)로 data.bin(AES-GCM)을 풀어 그린다.
+     「완료」 버튼은 같은 열쇠로 암호화한 기록을 done 브랜치(done/<번호>.bin)에 쓰고, PC(웹일정_깃허브.py sync)가 일정.json 에 반영한다.
+     원본: E:\문서\클로드 코드\카톡일정\깃허브_index.html — 고치면 `python 웹일정_깃허브.py publish` 가 같이 올린다. -->
+<style>
+:root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px) }
+body { margin: 0; font: 14px system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif }
+img { max-width: 100% }
+[hidden] { display: none !important }
+</style>
+<style id="ldrcss">
+:root { --bg: #f3f4f2; --fg: #1d2420 }
+@media (prefers-color-scheme: dark) { :root { --bg: #141816; --fg: #e4e9e6; color-scheme: dark } }
+body { background: var(--bg); color: var(--fg); padding-block: 48px; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)) }
+#ldr { max-width: 520px; margin: 0 auto; font-size: 15px; line-height: 1.6 }
+</style>
+</head>
+<body>
+<p id="ldr">일정판을 여는 중…</p>
+<script>
+function makeDb(key, gh, toB64) {
+  const ok = !!(gh && gh.owner && gh.repo && gh.token && gh.branch);
+  const base = ok ? "https://api.github.com/repos/" + gh.owner + "/" + gh.repo + "/contents/done" : "";
+  const H = ok ? { Authorization: "Bearer " + gh.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } : {};
+  const PK = "daily-board-pending", MK = "daily-board-mine";
+  const rd = k => { try { return JSON.parse(localStorage.getItem(k) || "{}") || {}; } catch (e) { return {}; } };
+  const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  let pending = rd(PK);   // 번호 -> {op:"set"|"del", data} : 아직 못 보낸 누름(인터넷 끊김 등)
+  let mine = rd(MK);      // 번호 -> data : 이 기기에서 완료로 보낸 것(PC 가 반영해 기록을 지운 뒤에도 새 판이 올 때까지 완료로 보이게)
+  let remote = {};        // 번호 -> {sha, data} : 저장소에 있는 완료 기록
+  let loaded = false, failed = "", busy = false;
+  const subs = [], errs = [];
+  const enc = async obj => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(obj))));
+    const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12); return toB64(all);
+  };
+  const dec = async b64 => {
+    const all = Uint8Array.from(atob(String(b64).replace(/\s/g, "")), c => c.charCodeAt(0));
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.subarray(0, 12) }, key, all.subarray(12));
+    return JSON.parse(new TextDecoder().decode(pt));
+  };
+  const view = () => {
+    const m = new Map();
+    Object.entries(mine).forEach(([i, d]) => m.set(i, d));
+    Object.entries(remote).forEach(([i, v]) => m.set(i, v.data));
+    Object.entries(pending).forEach(([i, p]) => { if (p.op === "set") m.set(i, p.data); else m.delete(i); });
+    return m;
+  };
+  const status = () => {
+    const el = document.getElementById("dbst"); if (!el) return;
+    const n = Object.keys(pending).length;
+    let t = "";
+    if (n) t = "완료 기록 " + n + "건을 아직 보내지 못했습니다 — 인터넷이 연결되면 자동으로 보냅니다.";
+    else if (failed) t = "완료 기록 저장소에 연결하지 못했습니다(" + failed + "). 누른 것은 이 기기에 남겨 두었다가 다시 보냅니다.";
+    if (t) { el.textContent = t; el.hidden = false; }
+    else if (loaded) { el.textContent = ""; el.hidden = true; }
+  };
+  const emit = fromCache => {
+    const docs = [...view()].map(([id, d]) => ({ id, data: () => d }));
+    subs.forEach(f => { try { f({ metadata: { fromCache: !!fromCache }, docs }); } catch (e) {} });
+    setTimeout(status, 0);
+  };
+  async function refresh() {
+    if (!ok) { failed = "설정 없음"; return false; }
+    try {
+      const r = await fetch(base + "?ref=" + encodeURIComponent(gh.branch) + "&t=" + Date.now(), { headers: H, cache: "no-store" });
+      let list = [];
+      if (r.status === 404) list = [];
+      else if (!r.ok) throw new Error("HTTP " + r.status);
+      else list = (await r.json()).filter(f => f.type === "file" && /^[0-9a-f]{12}\.bin$/.test(f.name));
+      const next = {};
+      for (const f of list) {
+        const id = f.name.slice(0, 12);
+        if (remote[id] && remote[id].sha === f.sha) { next[id] = remote[id]; continue; }
+        let data = { id, at: "" };
+        try {
+          const fr = await fetch(base + "/" + f.name + "?ref=" + encodeURIComponent(gh.branch) + "&t=" + Date.now(), { headers: H, cache: "no-store" });
+          if (fr.ok) data = await dec((await fr.json()).content);
+        } catch (e) {}
+        next[id] = { sha: f.sha, data };
+      }
+      remote = next; loaded = true; failed = ""; return true;
+    } catch (e) { failed = (e && e.message) || "연결 안 됨"; return false; }
+  }
+  async function flush() {
+    if (busy || !ok) return;
+    busy = true;
+    try {
+      for (const [id, p] of Object.entries(pending)) {
+        const url = base + "/" + id + ".bin";
+        if (p.op === "set") {
+          const r = await fetch(url, { method: "PUT", headers: Object.assign({ "Content-Type": "application/json" }, H),
+                                       body: JSON.stringify({ message: "update", content: await enc(p.data), branch: gh.branch }) });
+          if (r.ok) { const j = await r.json(); remote[id] = { sha: j.content.sha, data: p.data }; mine[id] = p.data; delete pending[id]; }
+          else if (r.status === 422) { mine[id] = p.data; delete pending[id]; }          // 이미 있음(다른 기기에서 먼저 누름)
+          else { failed = "HTTP " + r.status; break; }                                  // 409 등 — 다음에 다시
+        } else {
+          let sha = remote[id] && remote[id].sha;
+          if (!sha) { await refresh(); sha = remote[id] && remote[id].sha; }
+          if (!sha) { delete pending[id]; continue; }                                    // 이미 없음(PC 가 반영했거나 다른 기기)
+          const r = await fetch(url, { method: "DELETE", headers: Object.assign({ "Content-Type": "application/json" }, H),
+                                       body: JSON.stringify({ message: "update", sha, branch: gh.branch }) });
+          if (r.ok || r.status === 404) { delete remote[id]; delete pending[id]; }
+          else if (r.status === 409 || r.status === 422) { await refresh(); }
+          else { failed = "HTTP " + r.status; break; }
+        }
+      }
+    } catch (e) { failed = "연결 안 됨"; }
+    finally { busy = false; wr(PK, pending); wr(MK, mine); emit(false); }
+  }
+  const tick = async () => { await flush(); const good = await refresh(); emit(!good); };
+  let started = false;
+  return {
+    collection: () => ({
+      onSnapshot(next, err) {
+        subs.push(next); if (err) errs.push(err);
+        const ids = new Set([...document.querySelectorAll(".it[data-id]")].map(e => e.dataset.id));
+        Object.keys(mine).forEach(i => { if (!ids.has(i)) delete mine[i]; }); wr(MK, mine);
+        emit(true);
+        if (!started) {
+          started = true;
+          (async () => {
+            const good = await refresh();
+            if (!good) errs.forEach(f => { try { f({ code: failed }); } catch (e) {} });
+            emit(!good);
+            await flush();
+          })();
+          setInterval(() => { if (document.visibilityState === "visible") tick(); }, 60000);
+          window.addEventListener("online", tick);
+        }
+        return () => {};
+      }
+    }),
+    doc(path) {
+      const id = String(path).split("/").pop();
+      return {
+        async set(data) {
+          if (!/^[0-9a-f]{12}$/.test(id)) throw { code: "bad_id" };
+          pending[id] = { op: "set", data }; wr(PK, pending); emit(false); flush();
+        },
+        async delete() {
+          if (pending[id] && pending[id].op === "set" && !remote[id]) delete pending[id]; else pending[id] = { op: "del" };
+          delete mine[id]; wr(PK, pending); wr(MK, mine); emit(false); flush();
+        }
+      };
+    }
+  };
+}
+
+(async () => {
+  const msg = t => { const m = document.getElementById("ldr"); if (m) m.textContent = t; };
+  const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+  const toB64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const KEYNAME = "daily-board-key";
+  let k = "";
+  const hm = location.hash.match(/k=([A-Za-z0-9_-]{43})/);
+  if (hm) k = hm[1];
+  try { if (k) localStorage.setItem(KEYNAME, k); else k = localStorage.getItem(KEYNAME) || ""; } catch (e) {}
+  if (!k) { msg("열쇠가 없어 열 수 없습니다. 카톡 「일정표 열기」 버튼이나 처음 받은 링크로 열어 주세요."); return; }
+  if (!(window.crypto && crypto.subtle)) { msg("이 브라우저에서는 일정판을 풀 수 없습니다(암호 기능 없음). 크롬이나 사파리로 열어 주세요."); return; }
+  let key, P;
+  try {
+    key = await crypto.subtle.importKey("raw", b64u(k), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+    const r = await fetch("data.bin?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("내려받기 " + r.status);
+    const buf = new Uint8Array(await r.arrayBuffer());
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.subarray(0, 12) }, key, buf.subarray(12));
+    P = JSON.parse(new TextDecoder().decode(pt));
+  } catch (e) {
+    msg("일정판을 풀지 못했습니다 — 링크의 열쇠가 맞지 않거나 내려받기에 실패했습니다(" + ((e && e.message) || e) + "). 처음 받은 링크로 다시 열어 주세요.");
+    return;
+  }
+  const db = makeDb(key, P.gh || {}, toB64);
+  window.claude = Object.freeze({ use: async n => (n === "db" ? db : null) });
+  const doc = new DOMParser().parseFromString(P.html, "text/html");
+  const lc = document.getElementById("ldrcss"); if (lc) lc.remove();
+  document.title = doc.title || "일정판";
+  doc.head.querySelectorAll("title").forEach(t => t.remove());
+  [...doc.head.childNodes].forEach(n => document.head.appendChild(document.importNode(n, true)));
+  document.body.textContent = "";
+  [...doc.body.childNodes].forEach(n => {
+    if (n.nodeName === "SCRIPT") { const s = document.createElement("script"); s.textContent = n.textContent; document.body.appendChild(s); }
+    else document.body.appendChild(document.importNode(n, true));
+  });
+  /* 오래 열어 둔 화면: 10분 넘게 가려졌다가 다시 보이면 새 내용으로 다시 연다(못 보낸 누름은 이 기기에 남아 있음) */
+  const opened = Date.now();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - opened > 10 * 60 * 1000) location.reload(); });
+})();
+</script>
+</body>
+</html>
