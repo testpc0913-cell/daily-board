@@ -164,6 +164,18 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
   // ETag 살피기가 안 되는 브라우저면 예전처럼 1초마다 답 파일을 직접 본다.
   let etagOk = true;
   const newId = () => (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)).slice(0, 18);
+  // 질문 올리기: 같은 가지에 커밋이 동시에 들어가면(hello·PC의 지우기·답 올리기) GitHub 가 409 를 준다 → 잠깐 쉬고 다시.
+  async function putReq(id, obj, message) {
+    const body = JSON.stringify({ message, content: await enc(obj), branch: CFG.branch });
+    let r = null;
+    for (let i = 0; i < 6; i++) {
+      r = await gh("/contents/req/" + id + ".bin", { method: "PUT", headers: { "Content-Type": "application/json" }, body });
+      if (r.ok || r.status === 422) return true;             // 422 = 이미 있음(앞 시도가 실제로 들어갔음)
+      if (r.status !== 409 && r.status < 500) break;
+      await sleep(200 + i * 300);
+    }
+    throw new Error("보내기 실패(HTTP " + (r ? r.status : "-") + ") — 인터넷 연결을 확인해 주세요");
+  }
   async function waitAnswer(id, t0, opt = {}) {
     const limit = opt.limit || 180000, quiet = !!opt.quiet;
     let picked = false, etag = null, lastDirect = 0;
@@ -210,12 +222,7 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
     lastHello = Date.now();
     const id = newId(), a0 = asked;
     try {
-      const req = { v: 1, id, ts: Date.now(), account: $("acct").value, hello: true };
-      const r = await gh("/contents/req/" + id + ".bin", {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "eye hello", content: await enc(req), branch: CFG.branch })
-      });
-      if (!r.ok) return;
+      await putReq(id, { v: 1, id, ts: Date.now(), account: $("acct").value, hello: true }, "eye hello");
       const a = await waitAnswer(id, Date.now(), { limit: 30000, quiet: true });
       if (asked === a0 && !busy && !listening && a && a.hello) st("준비됨 · PC 연결됨(계정 " + a.account + "번) — 비추고 가운데 버튼을 눌러 말하세요");
     } catch (e) {
@@ -234,12 +241,7 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
     const t0 = Date.now();
     try {
       st("보내는 중…");
-      const req = { v: 1, id, ts: Date.now(), account: $("acct").value, q, image: img, history: hist.slice(-6) };
-      const r = await gh("/contents/req/" + id + ".bin", {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "eye req", content: await enc(req), branch: CFG.branch })
-      });
-      if (!r.ok) throw new Error("보내기 실패(HTTP " + r.status + ") — 인터넷 연결을 확인해 주세요");
+      await putReq(id, { v: 1, id, ts: Date.now(), account: $("acct").value, q, image: img, history: hist.slice(-6) }, "eye req");
       const a = await waitAnswer(id, t0);
       const sec = ((Date.now() - t0) / 1000).toFixed(1);
       if (a.ok) {
