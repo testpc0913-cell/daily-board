@@ -261,10 +261,20 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
   // ---------- 시작 ----------
   async function boot() {
     setMute(muted);
+    const inKakao = /KAKAOTALK/i.test(navigator.userAgent);
     let k = (location.hash.match(/k=([A-Za-z0-9_-]{43})/) || [])[1] || "";
-    if (k) { ls.set(KEYNAME, k); try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
+    if (k) {
+      ls.set(KEYNAME, k);
+      // 카톡 안 브라우저에서는 열쇠를 주소에 남긴다(「다른 브라우저로 열기」 때 크롬으로 같이 넘어가게)
+      if (!inKakao) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
+    }
     else k = ls.get(KEYNAME) || "";
     if (!k) { st("열쇠가 없습니다 — 처음 받은 링크로 열어 주세요"); return; }
+    if (inKakao) {
+      st("카톡 안에서는 마이크·말 알아듣기가 안 될 수 있어 크롬(기본 브라우저)으로 넘깁니다… 안 넘어가면 오른쪽 위 메뉴 → 「다른 브라우저로 열기」");
+      setTimeout(() => { location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href); }, 700);
+      return;
+    }
     if (!(window.crypto && crypto.subtle)) { st("이 브라우저는 암호 기능이 없어 쓸 수 없습니다 — 크롬으로 열어 주세요"); return; }
     try {
       key = await crypto.subtle.importKey("raw", b64u(k), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
