@@ -77,7 +77,7 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   };
   let key = null, CFG = null, API = "", H = {};
-  let busy = false, listening = false, rec = null, heardFinal = "", hist = [], pre = null;
+  let busy = false, listening = false, rec = null, heardFinal = "", hist = [], pre = null, sentNow = false;
   let muted = ls.get(MUTENAME) === "1";
   let TUN = null, mode = "github";                 // 바로 연결 주소 · 지금 쓰는 길("direct" | "github")
   let lastHello = 0, asked = 0;
@@ -127,12 +127,15 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
   }
   function speakReset() { spoken = 0; if (window.speechSynthesis) speechSynthesis.cancel(); }
   function speak(t) { speakReset(); say(t); }      // 한꺼번에(GitHub 길)
-  const SENT = /[.?!…](?=\s)|[다요죠까네][.?!]$/g;
-  function speakProgress(text, final) {            // 바로 연결: 문장이 끝나는 대로 읽기
+  const SENT = /[.?!…](?=\s)|[다요죠까네][.?!]$|,(?=\s)/g;
+  function speakProgress(text, final) {            // 바로 연결: 문장(긴 문장은 쉼표)이 끝나는 대로 읽기
     const rest = text.slice(spoken);
     let cut = -1;
     if (final) cut = rest.length;
-    else { SENT.lastIndex = 0; let m; while ((m = SENT.exec(rest))) cut = m.index + m[0].length; }
+    else {
+      SENT.lastIndex = 0; let m;
+      while ((m = SENT.exec(rest))) { const c = m.index + m[0].length; if (m[0] !== "," || c >= 12) cut = c; }
+    }
     if (cut > 0) { const chunk = rest.slice(0, cut).trim(); spoken += cut; say(chunk); }
   }
 
@@ -407,6 +410,10 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
       for (let i = 0; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) fin += r[0].transcript; else inter += r[0].transcript; }
       if (fin) heardFinal = fin;
       $("heard").textContent = fin || inter;
+      if (fin && !inter && !sentNow) {             // 최종 결과가 나왔다 — 마이크가 닫히기(onend)를 기다리지 않고 바로 보낸다
+        const q = fin.trim(), p = pre;
+        if (q) { sentNow = true; heardFinal = ""; pre = null; ask(q, p); }
+      }
     };
     rec.onerror = e => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") st("마이크가 막혀 있습니다 — 주소창 왼쪽 표시를 눌러 마이크를 허용해 주세요");
@@ -415,6 +422,7 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
     };
     rec.onend = () => {
       listening = false; $("mic").classList.remove("on"); $("mic").innerHTML = "누르고<br>말하기";
+      if (sentNow) return;                         // 이미 보냄
       const q = heardFinal.trim(), p = pre; heardFinal = ""; pre = null;
       if (q) ask(q, p);
     };
@@ -422,7 +430,7 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
       if (busy) return;
       if (listening) { rec.stop(); return; }
       speakReset();
-      heardFinal = ""; $("heard").textContent = "";
+      heardFinal = ""; sentNow = false; $("heard").textContent = "";
       try {
         rec.start(); listening = true; $("mic").classList.add("on"); $("mic").innerHTML = "듣는 중<br>(누르면 끝)"; st("듣는 중… 말을 멈추면 보냅니다");
         pre = preUpload();
