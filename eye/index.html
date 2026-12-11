@@ -178,7 +178,7 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
   }
   async function waitAnswer(id, t0, opt = {}) {
     const limit = opt.limit || 180000, quiet = !!opt.quiet;
-    let picked = false, etag = null, lastDirect = 0;
+    let etag = null, lastDirect = 0;
     const ref = "?ref=" + encodeURIComponent(CFG.branch) + "&t=";
     while (Date.now() - t0 < limit) {
       await sleep(etagOk ? 500 : 1000);
@@ -202,16 +202,12 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
             else { const b = await gh("/git/blobs/" + j.sha); u8 = fromB64((await b.json()).content); }
             return await dec(u8);
           }
-          if (!picked) {
-            const q = await gh("/contents/req/" + id + ".bin" + ref + Date.now());
-            if (q.status === 404) picked = true;
-          }
         }
       } catch (e) { /* 다음 차례에 다시 */ }
       if (quiet) continue;
-      if (picked) st("Claude가 보고 생각하는 중… " + el + "초");
-      else if (el > 40) st("PC가 아직 받지 않았습니다(" + el + "초) — PC가 꺼져 있거나 인터넷이 끊겼을 수 있습니다");
-      else st("PC로 보내는 중… " + el + "초");
+      // (12-11) PC가 「받았음」 커밋을 따로 하지 않는다(답 커밋과 부딪혀 늦어졌음) — 올리기가 끝났으면 생각하는 중으로 본다
+      if (el > 40) st("답이 늦습니다(" + el + "초) — PC가 꺼져 있거나 인터넷이 끊겼을 수 있습니다");
+      else st("Claude가 보고 생각하는 중… " + el + "초");
     }
     throw new Error("3분이 지나도 답이 오지 않았습니다 — PC 상태를 확인해 주세요");
   }
