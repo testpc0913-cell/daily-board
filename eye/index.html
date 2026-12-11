@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>클로드 눈</title>
+<!-- 클로드 눈 (2026-12-11 이모저모): 폰 카메라로 비추며 말로 묻고, PC 에 로그인된 Claude 계정이 보고 답한다.
+     질문(사진+말+최근 대화)은 링크의 열쇠로 암호화해 GitHub eye-relay 가지로 보내고, PC 중계(눈_중계.py)가 답을 같은 곳에 올린다. -->
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden;
+  font-family: system-ui, "Noto Sans KR", "Malgun Gothic", sans-serif; -webkit-tap-highlight-color: transparent; }
+#v { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #111; }
+#flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
+#top { position: fixed; left: 0; right: 0; top: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 12px; background: linear-gradient(#000d, #0000); }
+.pill { appearance: none; background: #000b; color: #fff; border: 1px solid #fff8; border-radius: 20px;
+  padding: 8px 13px; font-size: 15px; }
+.pill:disabled { opacity: .5; }
+#st { flex: 1 1 100%; font-size: 14px; text-shadow: 0 1px 3px #000; min-height: 1.3em; }
+#ans { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 170px);
+  max-height: 42vh; overflow: auto; background: #000d; border: 1px solid #fff4; border-radius: 16px;
+  padding: 12px 14px; font-size: 19px; line-height: 1.55; white-space: pre-wrap; }
+#heard { position: fixed; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 132px);
+  font-size: 17px; color: #ffe9a8; text-shadow: 0 1px 4px #000; min-height: 1.4em; }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-around;
+  padding: 12px 10px calc(env(safe-area-inset-bottom, 0px) + 18px); background: linear-gradient(#0000, #000e); }
+#mic { width: 96px; height: 96px; border-radius: 50%; border: 4px solid #fff; background: #d33; color: #fff;
+  font-size: 16px; font-weight: 700; line-height: 1.25; }
+#mic.on { background: #1a1; box-shadow: 0 0 0 9px #1a15; }
+#mic:disabled { background: #555; border-color: #aaa; }
+#tf { position: fixed; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 132px); display: flex; gap: 8px; }
+#ti { flex: 1; min-width: 0; font-size: 17px; padding: 11px 12px; border-radius: 12px; border: 1px solid #fff7;
+  background: #000e; color: #fff; }
+#tf button { font-size: 16px; padding: 11px 15px; border-radius: 12px; border: 0; background: #2a6; color: #fff; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<video id="v" playsinline muted autoplay></video>
+<div id="flash"></div>
+<div id="top">
+  <select id="acct" class="pill" aria-label="계정"></select>
+  <button id="newc" class="pill" type="button">새 대화</button>
+  <button id="mute" class="pill" type="button">소리 켬</button>
+  <button id="zoom" class="pill" type="button" hidden>1배</button>
+  <div id="st">준비 중…</div>
+</div>
+<div id="ans" hidden></div>
+<div id="heard"></div>
+<form id="tf" hidden><input id="ti" placeholder="질문을 글로 입력" autocomplete="off" enterkeyhint="send"><button>보내기</button></form>
+<div id="bar">
+  <button id="kbd" class="pill" type="button">글로</button>
+  <button id="mic" type="button">누르고<br>말하기</button>
+  <button id="what" class="pill" type="button">이건 뭐야?</button>
+</div>
+<canvas id="c" hidden></canvas>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const st = t => { $("st").textContent = t; };
+  const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+  const toB64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const fromB64 = s => Uint8Array.from(atob(String(s).replace(/\s/g, "")), c => c.charCodeAt(0));
+  const KEYNAME = "claude-eye-key", ACCTNAME = "claude-eye-acct", MUTENAME = "claude-eye-mute";
+  const ls = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  let key = null, CFG = null, API = "", H = {};
+  let busy = false, listening = false, rec = null, heardFinal = "", hist = [];
+  let muted = ls.get(MUTENAME) === "1";
+
+  async function enc(obj) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(obj))));
+    const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
+    return toB64(all);
+  }
+  async function dec(u8) {
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: u8.subarray(0, 12) }, key, u8.subarray(12));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+
+  // ---------- 소리 ----------
+  function setMute(m) {
+    muted = m; ls.set(MUTENAME, m ? "1" : "0");
+    $("mute").textContent = m ? "소리 끔" : "소리 켬";
+    if (m && window.speechSynthesis) speechSynthesis.cancel();
+  }
+  function speak(t) {
+    if (muted || !window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = "ko-KR"; u.rate = 1.05;
+    const vs = speechSynthesis.getVoices().filter(v => /^ko/i.test(v.lang));
+    if (vs.length) u.voice = vs.find(v => /google/i.test(v.name)) || vs[0];
+    speechSynthesis.speak(u);
+  }
+
+  // ---------- 카메라 ----------
+  let stream = null, track = null, zoomSteps = [], zi = 0;
+  async function startCam() {
+    try {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      const v = $("v"); v.srcObject = stream; await v.play().catch(() => {});
+      track = stream.getVideoTracks()[0];
+      try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (e) {}
+      const cap = track.getCapabilities ? track.getCapabilities() : {};
+      zoomSteps = [];
+      if (cap.zoom && cap.zoom.max > cap.zoom.min) {
+        zoomSteps = [cap.zoom.min];
+        [2, 3, 4].forEach(z => { if (z <= cap.zoom.max && z > cap.zoom.min) zoomSteps.push(z); });
+      }
+      zi = 0; $("zoom").hidden = zoomSteps.length < 2; $("zoom").textContent = "1배";
+      return true;
+    } catch (e) {
+      st("카메라를 켜지 못했습니다(" + (e.name || e) + ") — 주소창 왼쪽 표시를 눌러 카메라를 허용해 주세요");
+      return false;
+    }
+  }
+  $("zoom").onclick = async () => {
+    if (!track || zoomSteps.length < 2) return;
+    zi = (zi + 1) % zoomSteps.length;
+    try { await track.applyConstraints({ advanced: [{ zoom: zoomSteps[zi] }] }); $("zoom").textContent = (zi === 0 ? 1 : zoomSteps[zi]) + "배"; } catch (e) {}
+  };
+  function grab() {
+    const v = $("v");
+    if (!v.videoWidth) return null;
+    const s = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+    const c = $("c"); c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    const f = $("flash"); f.style.opacity = ".45"; setTimeout(() => { f.style.opacity = "0"; }, 120);
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+  }
+  let wl = null;
+  async function wake() {
+    try { if ("wakeLock" in navigator && !wl) { wl = await navigator.wakeLock.request("screen"); wl.addEventListener("release", () => { wl = null; }); } } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState === "visible" && CFG) { wake(); if (!track || track.readyState === "ended") await startCam(); }
+  });
+
+  // ---------- 묻고 받기 ----------
+  function showAns(t) { const a = $("ans"); a.textContent = t; a.hidden = !t; a.scrollTop = 0; }
+  function gh(path, opt = {}) {
+    const o = Object.assign({ cache: "no-store" }, opt);
+    o.headers = Object.assign({}, H, opt.headers || {});
+    return fetch(API + path, o);
+  }
+  async function waitAnswer(id, t0) {
+    let picked = false, n = 0;
+    const ref = "?ref=" + encodeURIComponent(CFG.branch) + "&t=";
+    while (Date.now() - t0 < 180000) {
+      await sleep(1000); n++;
+      const el = Math.round((Date.now() - t0) / 1000);
+      try {
+        const r = await gh("/contents/res/" + id + ".bin" + ref + Date.now());
+        if (r.ok) {
+          const j = await r.json();
+          let u8;
+          if (j.content) u8 = fromB64(j.content);
+          else { const b = await gh("/git/blobs/" + j.sha); u8 = fromB64((await b.json()).content); }
+          return await dec(u8);
+        }
+        if (!picked && n % 3 === 0) {
+          const q = await gh("/contents/req/" + id + ".bin" + ref + Date.now());
+          if (q.status === 404) picked = true;
+        }
+      } catch (e) { /* 다음 차례에 다시 */ }
+      if (picked) st("Claude가 보고 생각하는 중… " + el + "초");
+      else if (el > 40) st("PC가 아직 받지 않았습니다(" + el + "초) — PC가 꺼져 있거나 인터넷이 끊겼을 수 있습니다");
+      else st("PC로 보내는 중… " + el + "초");
+    }
+    throw new Error("3분이 지나도 답이 오지 않았습니다 — PC 상태를 확인해 주세요");
+  }
+  async function ask(q) {
+    if (busy) return;
+    busy = true; $("mic").disabled = true; $("what").disabled = true;
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    const img = grab();
+    const id = (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)).slice(0, 18);
+    $("heard").textContent = "질문: " + q;
+    showAns("");
+    const t0 = Date.now();
+    try {
+      st("보내는 중…");
+      const req = { v: 1, id, ts: Date.now(), account: $("acct").value, q, image: img, history: hist.slice(-6) };
+      const r = await gh("/contents/req/" + id + ".bin", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "eye req", content: await enc(req), branch: CFG.branch })
+      });
+      if (!r.ok) throw new Error("보내기 실패(HTTP " + r.status + ") — 인터넷 연결을 확인해 주세요");
+      const a = await waitAnswer(id, t0);
+      const sec = ((Date.now() - t0) / 1000).toFixed(1);
+      if (a.ok) {
+        showAns(a.text); speak(a.text);
+        hist.push({ q, a: a.text }); if (hist.length > 8) hist = hist.slice(-8);
+        st("답 " + sec + "초 · 계정 " + a.account + "번");
+      } else {
+        showAns("답을 받지 못했습니다: " + (a.error || "알 수 없는 오류")); st("오류 · " + sec + "초");
+      }
+    } catch (e) {
+      showAns((e && e.message) || String(e)); st("오류");
+    } finally {
+      busy = false; $("mic").disabled = false; $("what").disabled = false;
+    }
+  }
+
+  // ---------- 말 알아듣기 ----------
+  function toggleType(show) {
+    const f = $("tf"); f.hidden = (show === undefined) ? !f.hidden : !show;
+    if (!f.hidden) $("ti").focus();
+  }
+  function setupSpeech() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { $("mic").innerHTML = "글로<br>묻기"; $("mic").onclick = () => toggleType(true); return; }
+    rec = new SR(); rec.lang = "ko-KR"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    rec.onresult = e => {
+      let fin = "", inter = "";
+      for (let i = 0; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) fin += r[0].transcript; else inter += r[0].transcript; }
+      if (fin) heardFinal = fin;
+      $("heard").textContent = fin || inter;
+    };
+    rec.onerror = e => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") st("마이크가 막혀 있습니다 — 주소창 왼쪽 표시를 눌러 마이크를 허용해 주세요");
+      else if (e.error === "no-speech") st("말소리를 듣지 못했습니다 — 다시 눌러 말해 주세요");
+      else if (e.error !== "aborted") st("말 듣기 오류: " + e.error);
+    };
+    rec.onend = () => {
+      listening = false; $("mic").classList.remove("on"); $("mic").innerHTML = "누르고<br>말하기";
+      const q = heardFinal.trim(); heardFinal = "";
+      if (q) ask(q);
+    };
+    $("mic").onclick = () => {
+      if (busy) return;
+      if (listening) { rec.stop(); return; }
+      if (window.speechSynthesis) speechSynthesis.cancel();
+      heardFinal = ""; $("heard").textContent = "";
+      try {
+        rec.start(); listening = true; $("mic").classList.add("on"); $("mic").innerHTML = "듣는 중<br>(누르면 끝)"; st("듣는 중… 말을 멈추면 보냅니다");
+      } catch (e) { st("말 듣기를 시작하지 못했습니다 — 다시 눌러 주세요"); }
+      wake();
+    };
+  }
+  $("kbd").onclick = () => toggleType();
+  $("tf").onsubmit = e => { e.preventDefault(); const q = $("ti").value.trim(); if (!q || busy) return; $("ti").value = ""; toggleType(false); ask(q); };
+  $("what").onclick = () => { if (!busy) ask("지금 카메라에 보이는 것이 무엇인지 알려 줘."); };
+  $("newc").onclick = () => { hist = []; showAns(""); $("heard").textContent = ""; st("새 대화를 시작합니다 — 앞의 대화는 잊습니다"); };
+  $("mute").onclick = () => setMute(!muted);
+  $("acct").onchange = () => ls.set(ACCTNAME, $("acct").value);
+
+  // ---------- 시작 ----------
+  async function boot() {
+    setMute(muted);
+    let k = (location.hash.match(/k=([A-Za-z0-9_-]{43})/) || [])[1] || "";
+    if (k) { ls.set(KEYNAME, k); try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
+    else k = ls.get(KEYNAME) || "";
+    if (!k) { st("열쇠가 없습니다 — 처음 받은 링크로 열어 주세요"); return; }
+    if (!(window.crypto && crypto.subtle)) { st("이 브라우저는 암호 기능이 없어 쓸 수 없습니다 — 크롬으로 열어 주세요"); return; }
+    try {
+      key = await crypto.subtle.importKey("raw", b64u(k), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+      const r = await fetch("cfg.bin?t=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) throw new Error("설정 내려받기 " + r.status);
+      CFG = await dec(new Uint8Array(await r.arrayBuffer()));
+    } catch (e) { st("설정을 풀지 못했습니다 — 링크의 열쇠가 맞지 않거나 인터넷이 끊겼습니다"); return; }
+    API = "https://api.github.com/repos/" + CFG.owner + "/" + CFG.repo;
+    H = { Authorization: "Bearer " + CFG.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+    const sel = $("acct"); sel.textContent = "";
+    [["auto", "계정 자동"]].concat((CFG.accounts || []).map(n => [String(n), "계정 " + n + "번"])).forEach(([v, t]) => {
+      const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o);
+    });
+    const saved = ls.get(ACCTNAME);
+    if (saved && [...sel.options].some(o => o.value === saved)) sel.value = saved;
+    setupSpeech();
+    if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
+    const ok = await startCam();
+    wake();
+    if (ok) st("준비됨 — 비추고 가운데 버튼을 눌러 말하세요");
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
