@@ -197,10 +197,10 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
           const r = await gh("/contents/res/" + id + ".bin" + ref + Date.now());
           if (r.ok) {
             const j = await r.json();
-            let u8;
-            if (j.content) u8 = fromB64(j.content);
-            else { const b = await gh("/git/blobs/" + j.sha); u8 = fromB64((await b.json()).content); }
-            return await dec(u8);
+            // ★12-11: contents API 가 엉뚱한 파일 내용을 준 일이 있었다(크기 359 인데 535바이트) — 안 풀리면 지문(sha)으로 다시 받는다
+            if (j.content) { try { return await dec(fromB64(j.content)); } catch (e) { console.warn("contents 내용이 안 풀림 → blob 으로 다시"); } }
+            const b = await gh("/git/blobs/" + j.sha);
+            return await dec(fromB64((await b.json()).content));
           }
         }
       } catch (e) { /* 다음 차례에 다시 */ }
