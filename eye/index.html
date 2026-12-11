@@ -7,8 +7,10 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>클로드 눈</title>
-<!-- 클로드 눈 (2026-12-11 이모저모): 폰 카메라로 비추며 말로 묻고, PC 에 로그인된 Claude 계정이 보고 답한다.
-     질문(사진+말+최근 대화)은 링크의 열쇠로 암호화해 GitHub eye-relay 가지로 보내고, PC 중계(눈_중계.py)가 답을 같은 곳에 올린다. -->
+<!-- 클로드 눈 (2026-12-11): 폰 카메라로 비추며 말로 묻고, PC 에 로그인된 Claude 계정이 보고 답한다.
+     길 ① 바로 연결: PC 의 Cloudflare 무료 터널로 바로 묻고, 답을 쓰는 대로 받아 첫 문장부터 읽는다(터널 주소는 eye-relay 가지 tun.bin, 암호화).
+     길 ② GitHub: 터널이 안 될 때 — 질문을 eye-relay 가지 req/ 에 올리고 res/ 에서 답을 받는다(약 6~8초).
+     오가는 내용은 전부 링크의 열쇠로 암호화(AES-GCM). -->
 <style>
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
@@ -68,16 +70,21 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
   const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
   const toB64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
   const fromB64 = s => Uint8Array.from(atob(String(s).replace(/\s/g, "")), c => c.charCodeAt(0));
+  const newId = () => (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)).slice(0, 18);
   const KEYNAME = "claude-eye-key", ACCTNAME = "claude-eye-acct", MUTENAME = "claude-eye-mute";
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   };
   let key = null, CFG = null, API = "", H = {};
-  let busy = false, listening = false, rec = null, heardFinal = "", hist = [];
+  let busy = false, listening = false, rec = null, heardFinal = "", hist = [], pre = null;
   let muted = ls.get(MUTENAME) === "1";
+  let TUN = null, mode = "github";                 // 바로 연결 주소 · 지금 쓰는 길("direct" | "github")
+  let lastHello = 0, asked = 0;
+  const idle = () => !busy && !listening;
 
-  async function enc(obj) {
+  // ---------- 암호 ----------
+  async function enc(obj) {                        // GitHub 길: JSON → base64
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(obj))));
     const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
@@ -87,21 +94,46 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
     const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: u8.subarray(0, 12) }, key, u8.subarray(12));
     return JSON.parse(new TextDecoder().decode(pt));
   }
+  async function pack(obj, blob) {                 // 터널 길: 4바이트 길이 + JSON + 사진(JPEG 그대로) → 암호화
+    const j = new TextEncoder().encode(JSON.stringify(obj));
+    const pt = new Uint8Array(4 + j.length + (blob ? blob.length : 0));
+    new DataView(pt.buffer).setUint32(0, j.length);
+    pt.set(j, 4); if (blob) pt.set(blob, 4 + j.length);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, pt));
+    const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+    return out;
+  }
+  async function unpack(u8) {
+    const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: u8.subarray(0, 12) }, key, u8.subarray(12)));
+    const n = new DataView(pt.buffer, pt.byteOffset, pt.byteLength).getUint32(0);
+    return JSON.parse(new TextDecoder().decode(pt.subarray(4, 4 + n)));
+  }
 
   // ---------- 소리 ----------
+  let spoken = 0;
   function setMute(m) {
     muted = m; ls.set(MUTENAME, m ? "1" : "0");
     $("mute").textContent = m ? "소리 끔" : "소리 켬";
     if (m && window.speechSynthesis) speechSynthesis.cancel();
   }
-  function speak(t) {
-    if (muted || !window.speechSynthesis) return;
-    speechSynthesis.cancel();
+  function say(t) {                                // 줄 세워 읽기(앞 문장이 끝나면 다음 문장)
+    if (muted || !window.speechSynthesis || !t) return;
     const u = new SpeechSynthesisUtterance(t);
     u.lang = "ko-KR"; u.rate = 1.05;
     const vs = speechSynthesis.getVoices().filter(v => /^ko/i.test(v.lang));
     if (vs.length) u.voice = vs.find(v => /google/i.test(v.name)) || vs[0];
     speechSynthesis.speak(u);
+  }
+  function speakReset() { spoken = 0; if (window.speechSynthesis) speechSynthesis.cancel(); }
+  function speak(t) { speakReset(); say(t); }      // 한꺼번에(GitHub 길)
+  const SENT = /[.?!…](?=\s)|[다요죠까네][.?!]$/g;
+  function speakProgress(text, final) {            // 바로 연결: 문장이 끝나는 대로 읽기
+    const rest = text.slice(spoken);
+    let cut = -1;
+    if (final) cut = rest.length;
+    else { SENT.lastIndex = 0; let m; while ((m = SENT.exec(rest))) cut = m.index + m[0].length; }
+    if (cut > 0) { const chunk = rest.slice(0, cut).trim(); spoken += cut; say(chunk); }
   }
 
   // ---------- 카메라 ----------
@@ -132,14 +164,17 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
     zi = (zi + 1) % zoomSteps.length;
     try { await track.applyConstraints({ advanced: [{ zoom: zoomSteps[zi] }] }); $("zoom").textContent = (zi === 0 ? 1 : zoomSteps[zi]) + "배"; } catch (e) {}
   };
-  function grab() {
+  function grabJpeg() {                            // 지금 화면 → JPEG 바이트(긴 변 1600)
     const v = $("v");
-    if (!v.videoWidth) return null;
+    if (!v.videoWidth) return Promise.resolve(null);
     const s = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
     const c = $("c"); c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
     c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
     const f = $("flash"); f.style.opacity = ".45"; setTimeout(() => { f.style.opacity = "0"; }, 120);
-    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+    return new Promise(res => c.toBlob(b => {
+      if (!b) return res(null);
+      b.arrayBuffer().then(ab => res(new Uint8Array(ab)), () => res(null));
+    }, "image/jpeg", 0.85));
   }
   let wl = null;
   async function wake() {
@@ -148,23 +183,108 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
   document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState === "visible" && CFG) {
       wake(); if (!track || track.readyState === "ended") await startCam();
-      if (Date.now() - lastHello > 8 * 60000) hello();      // 오래 쉬었다 돌아오면 PC에 다시 미리 띄워 달라고
+      if (Date.now() - lastHello > 8 * 60000) connect();   // 오래 쉬었다 돌아오면 다시 이어 보고 미리 띄워 달라고
     }
   });
+  function showAns(t) { const a = $("ans"); a.textContent = t; a.hidden = !t; a.scrollTop = a.scrollHeight; }
 
-  // ---------- 묻고 받기 ----------
-  function showAns(t) { const a = $("ans"); a.textContent = t; a.hidden = !t; a.scrollTop = 0; }
+  // ---------- 길 ① 바로 연결(터널) ----------
+  async function loadTun() {                       // PC 가 올려 둔 터널 주소(암호화) 읽기
+    const r = await gh("/contents/tun.bin?ref=" + encodeURIComponent(CFG.branch) + "&t=" + Date.now());
+    if (!r.ok) return null;
+    const j = await r.json();
+    let o = null;
+    if (j.content) { try { o = await dec(fromB64(j.content)); } catch (e) {} }
+    if (!o) { const b = await gh("/git/blobs/" + j.sha); o = await dec(fromB64((await b.json()).content)); }
+    return (o && o.url) || null;
+  }
+  async function tun(op, obj, blob, ms) {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms || 15000);
+    try {
+      const body = await pack(Object.assign({}, obj, { op, ts: Date.now() }), blob);
+      const r = await fetch(TUN + "/x", { method: "POST", headers: { "Content-Type": "text/plain" }, body, signal: ac.signal, cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await unpack(new Uint8Array(await r.arrayBuffer()));
+    } finally { clearTimeout(tm); }
+  }
+  async function tryDirect() {                     // 터널 주소를 읽고 hello — 되면 바로 연결로
+    try { TUN = await loadTun(); } catch (e) { TUN = null; }
+    if (!TUN) return null;
+    try {
+      const a = await tun("hello", { account: $("acct").value }, null, 6000);
+      if (a && a.ok) { mode = "direct"; lastHello = Date.now(); return a; }
+    } catch (e) {}
+    return null;
+  }
+  let connecting = null;
+  function connect() {
+    if (!connecting) connecting = (async () => {
+      const a0 = asked;
+      const a = await tryDirect();
+      if (a) { if (asked === a0 && idle()) st("준비됨 · PC 바로 연결(계정 " + a.account + "번) — 비추고 가운데 버튼을 눌러 말하세요"); return; }
+      mode = "github";
+      await helloGithub();
+    })().finally(() => { connecting = null; });
+    return connecting;
+  }
+  setInterval(() => {
+    if (!CFG || !idle() || connecting || document.visibilityState !== "visible") return;
+    const a0 = asked;
+    if (mode === "github") {                       // GitHub 길로 쓰는 동안 45초마다 바로 연결이 되는지 다시 본다
+      tryDirect().then(a => { if (a && asked === a0 && idle()) st("준비됨 · PC 바로 연결(계정 " + a.account + "번)"); });
+    } else if (Date.now() - lastHello > 5 * 60000) {
+      // 바로 연결: 화면을 켜 둔 동안 5분마다 hello — PC 가 다음 질문용 claude 를 계속 띄워 두게(10분 묻지 않으면 끄므로)
+      lastHello = Date.now();
+      tun("hello", { account: $("acct").value }, null, 6000).then(a => { if (!(a && a.ok)) throw 0; }).catch(() => {
+        mode = "github";
+        if (asked === a0 && idle()) st("바로 연결이 끊겼습니다 — 다시 잇는 중(그동안 GitHub 길)");
+        connect();
+      });
+    }
+  }, 45000);
+
+  async function askDirect(q, p, id, t0) {
+    let jpg = null, iid = null;
+    if (p) { jpg = await p.jpg; if (await p.up) iid = p.iid; }
+    else jpg = await grabJpeg();
+    const fail = (e, msg) => { const x = e || new Error(msg); x.jpg = jpg; return x; };
+    let a;
+    try { a = await tun("ask", { id, q, iid, history: hist.slice(-6), account: $("acct").value }, iid ? null : jpg, 15000); }
+    catch (e) { throw fail(e); }
+    if (!a.ok) throw fail(null, a.error || "PC가 질문을 받지 못했습니다");
+    st("Claude가 보고 생각하는 중…");
+    let n = 0, text = "", first = null, fails = 0;
+    while (Date.now() - t0 < 180000) {
+      let r;
+      try { r = await tun("poll", { id, n, wait: 2.5 }, null, 8000); fails = 0; }
+      catch (e) { if (++fails >= 3) throw fail(e); await sleep(400); continue; }
+      if (r.t) {
+        if (first === null) first = Date.now() - t0;
+        text += r.t; n = r.n; showAns(text); speakProgress(text, false);
+        st("말하는 중…");
+      }
+      if (r.done) {
+        const sec = ((Date.now() - t0) / 1000).toFixed(1);
+        if (r.ok) {
+          speakProgress(text, true);
+          hist.push({ q, a: text }); if (hist.length > 8) hist = hist.slice(-8);
+          st("답 " + sec + "초 · 첫마디 " + (first === null ? "-" : (first / 1000).toFixed(1)) + "초 · 계정 " + r.account + "번 · 바로 연결");
+        } else {
+          showAns("답을 받지 못했습니다: " + (r.error || "알 수 없는 오류")); st("오류 · " + sec + "초");
+        }
+        return;
+      }
+    }
+    throw new Error("3분이 지나도 답이 오지 않았습니다 — PC 상태를 확인해 주세요");
+  }
+
+  // ---------- 길 ② GitHub ----------
   function gh(path, opt = {}) {
     const o = Object.assign({ cache: "no-store" }, opt);
     o.headers = Object.assign({}, H, opt.headers || {});
     return fetch(API + path, o);
   }
-  // 답 기다리기(12-11 빠르게): 가지 머리를 0.5초마다 ETag 로 살핀다 — 바뀐 게 없으면 304(GitHub 한도에 안 셈).
-  // 바뀌었을 때(PC가 질문을 받았거나 답을 올림)만 답 파일을 보고, 혹시 몰라 4초마다 한 번은 직접 본다.
-  // ETag 살피기가 안 되는 브라우저면 예전처럼 1초마다 답 파일을 직접 본다.
-  let etagOk = true;
-  const newId = () => (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)).slice(0, 18);
-  // 질문 올리기: 같은 가지에 커밋이 동시에 들어가면(hello·PC의 지우기·답 올리기) GitHub 가 409 를 준다 → 잠깐 쉬고 다시.
+  // 질문 올리기: 같은 가지에 커밋이 동시에 들어가면(hello·PC 의 지우기·답 올리기) GitHub 가 409 를 준다 → 잠깐 쉬고 다시.
   async function putReq(id, obj, message) {
     const body = JSON.stringify({ message, content: await enc(obj), branch: CFG.branch });
     let r = null;
@@ -176,6 +296,9 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
     }
     throw new Error("보내기 실패(HTTP " + (r ? r.status : "-") + ") — 인터넷 연결을 확인해 주세요");
   }
+  // 답 기다리기: 가지 머리를 0.5초마다 ETag 로 살핀다 — 바뀐 게 없으면 304(GitHub 한도에 안 셈).
+  // 바뀌었을 때만 답 파일을 보고, 혹시 몰라 4초마다 한 번은 직접 본다. ETag 가 안 되는 브라우저면 1초마다 직접 본다.
+  let etagOk = true;
   async function waitAnswer(id, t0, opt = {}) {
     const limit = opt.limit || 180000, quiet = !!opt.quiet;
     let etag = null, lastDirect = 0;
@@ -205,48 +328,58 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
         }
       } catch (e) { /* 다음 차례에 다시 */ }
       if (quiet) continue;
-      // (12-11) PC가 「받았음」 커밋을 따로 하지 않는다(답 커밋과 부딪혀 늦어졌음) — 올리기가 끝났으면 생각하는 중으로 본다
       if (el > 40) st("답이 늦습니다(" + el + "초) — PC가 꺼져 있거나 인터넷이 끊겼을 수 있습니다");
-      else st("Claude가 보고 생각하는 중… " + el + "초");
+      else st("Claude가 보고 생각하는 중… " + el + "초 (GitHub 길)");
     }
     throw new Error("3분이 지나도 답이 오지 않았습니다 — PC 상태를 확인해 주세요");
   }
-  // 페이지를 열면 PC에 「hello」를 보내 고른 계정의 Claude 를 미리 띄우게 한다(첫 질문이 빨라짐). 답으로 「PC 연결됨」을 보여 준다.
-  let lastHello = 0, asked = 0;
-  async function hello() {
-    if (!CFG) return;
+  async function helloGithub() {                   // GitHub 길: PC에 미리 띄워 달라고 + 「PC 연결됨」
     lastHello = Date.now();
     const id = newId(), a0 = asked;
     try {
       await putReq(id, { v: 1, id, ts: Date.now(), account: $("acct").value, hello: true }, "eye hello");
       const a = await waitAnswer(id, Date.now(), { limit: 30000, quiet: true });
-      if (asked === a0 && !busy && !listening && a && a.hello) st("준비됨 · PC 연결됨(계정 " + a.account + "번) — 비추고 가운데 버튼을 눌러 말하세요");
+      if (asked === a0 && idle() && a && a.hello) st("준비됨 · PC 연결됨(GitHub 길 · 조금 느림, 계정 " + a.account + "번) — 비추고 가운데 버튼을 눌러 말하세요");
     } catch (e) {
-      if (asked === a0 && !busy && !listening) st("PC가 아직 응답하지 않습니다 — 물어보시면 PC가 켜질 때까지 기다립니다");
+      if (asked === a0 && idle()) st("PC가 아직 응답하지 않습니다 — 물어보시면 PC가 켜질 때까지 기다립니다");
     }
   }
-  async function ask(q) {
+  async function askGithub(q, jpg, id, t0) {
+    st("보내는 중…");
+    await putReq(id, { v: 1, id, ts: Date.now(), account: $("acct").value, q, image: jpg ? toB64(jpg) : null, history: hist.slice(-6) }, "eye req");
+    const a = await waitAnswer(id, t0);
+    const sec = ((Date.now() - t0) / 1000).toFixed(1);
+    if (a.ok) {
+      showAns(a.text); speak(a.text);
+      hist.push({ q, a: a.text }); if (hist.length > 8) hist = hist.slice(-8);
+      st("답 " + sec + "초 · 계정 " + a.account + "번 · GitHub 길");
+    } else {
+      showAns("답을 받지 못했습니다: " + (a.error || "알 수 없는 오류")); st("오류 · " + sec + "초");
+    }
+  }
+
+  // ---------- 묻기 ----------
+  async function ask(q, p) {
     if (busy) return;
     busy = true; $("mic").disabled = true; $("what").disabled = true;
-    if (window.speechSynthesis) speechSynthesis.cancel();
-    const img = grab();
-    const id = newId();
+    speakReset();
+    const id = newId(), t0 = Date.now();
     lastHello = Date.now(); asked++;
     $("heard").textContent = "질문: " + q;
     showAns("");
-    const t0 = Date.now();
     try {
-      st("보내는 중…");
-      await putReq(id, { v: 1, id, ts: Date.now(), account: $("acct").value, q, image: img, history: hist.slice(-6) }, "eye req");
-      const a = await waitAnswer(id, t0);
-      const sec = ((Date.now() - t0) / 1000).toFixed(1);
-      if (a.ok) {
-        showAns(a.text); speak(a.text);
-        hist.push({ q, a: a.text }); if (hist.length > 8) hist = hist.slice(-8);
-        st("답 " + sec + "초 · 계정 " + a.account + "번");
-      } else {
-        showAns("답을 받지 못했습니다: " + (a.error || "알 수 없는 오류")); st("오류 · " + sec + "초");
+      if (mode === "direct" && TUN) {
+        try { await askDirect(q, p, id, t0); return; }
+        catch (e) {
+          mode = "github";                         // 터널이 안 됨 → 같은 사진으로 GitHub 길(45초마다 바로 연결 다시 시도)
+          st("바로 연결이 끊겨 GitHub 길로 보냅니다…");
+          const jpg = e.jpg || (p ? await p.jpg : await grabJpeg());
+          await askGithub(q, jpg, newId(), Date.now());
+          return;
+        }
       }
+      const jpg = p ? await p.jpg : await grabJpeg();
+      await askGithub(q, jpg, id, t0);
     } catch (e) {
       showAns((e && e.message) || String(e)); st("오류");
     } finally {
@@ -258,6 +391,12 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
   function toggleType(show) {
     const f = $("tf"); f.hidden = (show === undefined) ? !f.hidden : !show;
     if (!f.hidden) $("ti").focus();
+  }
+  function preUpload() {                           // 바로 연결이면 말하기를 누른 순간의 사진을 먼저 보내 둔다
+    if (mode !== "direct" || !TUN) return null;
+    const iid = newId(), jpg = grabJpeg();
+    const up = jpg.then(j => j ? tun("img", { iid, account: $("acct").value }, j, 15000).then(a => !!(a && a.ok), () => false) : false);
+    return { iid, jpg, up };
   }
   function setupSpeech() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -276,26 +415,27 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
     };
     rec.onend = () => {
       listening = false; $("mic").classList.remove("on"); $("mic").innerHTML = "누르고<br>말하기";
-      const q = heardFinal.trim(); heardFinal = "";
-      if (q) ask(q);
+      const q = heardFinal.trim(), p = pre; heardFinal = ""; pre = null;
+      if (q) ask(q, p);
     };
     $("mic").onclick = () => {
       if (busy) return;
       if (listening) { rec.stop(); return; }
-      if (window.speechSynthesis) speechSynthesis.cancel();
+      speakReset();
       heardFinal = ""; $("heard").textContent = "";
       try {
         rec.start(); listening = true; $("mic").classList.add("on"); $("mic").innerHTML = "듣는 중<br>(누르면 끝)"; st("듣는 중… 말을 멈추면 보냅니다");
+        pre = preUpload();
       } catch (e) { st("말 듣기를 시작하지 못했습니다 — 다시 눌러 주세요"); }
       wake();
     };
   }
   $("kbd").onclick = () => toggleType();
-  $("tf").onsubmit = e => { e.preventDefault(); const q = $("ti").value.trim(); if (!q || busy) return; $("ti").value = ""; toggleType(false); ask(q); };
-  $("what").onclick = () => { if (!busy) ask("지금 카메라에 보이는 것이 무엇인지 알려 줘."); };
+  $("tf").onsubmit = e => { e.preventDefault(); const q = $("ti").value.trim(); if (!q || busy) return; $("ti").value = ""; toggleType(false); ask(q, null); };
+  $("what").onclick = () => { if (!busy) ask("지금 카메라에 보이는 것이 무엇인지 알려 줘.", null); };
   $("newc").onclick = () => { hist = []; showAns(""); $("heard").textContent = ""; st("새 대화를 시작합니다 — 앞의 대화는 잊습니다"); };
   $("mute").onclick = () => setMute(!muted);
-  $("acct").onchange = () => { ls.set(ACCTNAME, $("acct").value); hello(); };
+  $("acct").onchange = () => { ls.set(ACCTNAME, $("acct").value); connect(); };
 
   // ---------- 시작 ----------
   async function boot() {
@@ -334,7 +474,7 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
     const ok = await startCam();
     wake();
     if (ok) st("준비됨 — 비추고 가운데 버튼을 눌러 말하세요 (PC 연결 확인 중…)");
-    hello();
+    connect();
   }
   boot();
 })();
