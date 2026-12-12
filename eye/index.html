@@ -2,230 +2,421 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#000000">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#262624">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>클로드 눈</title>
-<!-- 클로드 눈 (2026-12-11): 폰 카메라로 비추며 말로 묻고, PC 에 로그인된 Claude 계정이 보고 답한다.
-     길 ① 바로 연결: PC 의 Cloudflare 무료 터널로 바로 묻고, 답을 쓰는 대로 받아 첫 문장부터 읽는다(터널 주소는 eye-relay 가지 tun.bin, 암호화).
-     길 ② GitHub: 터널이 안 될 때 — 질문을 eye-relay 가지 req/ 에 올리고 res/ 에서 답을 받는다(약 6~8초).
+<!-- 클로드 눈 (2026-12-11 처음, 12-12 클로드 앱처럼 고침 — APPVER 아래): 폰 카메라로 비추며 묻고, 대화·첨부·파일 만들기·기억을
+     PC 에 로그인된 Claude 계정이 처리한다. 대화 원본은 PC(_대화\)에 있고 폰은 보여 준다. PC 의 다른 자료는 읽지 않는다.
+     길 ① 바로 연결: PC 의 Cloudflare 무료 터널(주소는 eye-relay 가지 tun.bin, 암호화)로 바로 묻고 답을 흘려 받는다.
+     길 ② GitHub: 터널이 안 될 때 — 요청을 eye-relay 가지 req/ 에 올리고 res/ 에서 답을 받는다(느림).
      오가는 내용은 전부 링크의 열쇠로 암호화(AES-GCM). -->
 <style>
-:root { color-scheme: dark; }
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden;
-  font-family: system-ui, "Noto Sans KR", "Malgun Gothic", sans-serif; -webkit-tap-highlight-color: transparent; }
-#v { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #111; }
-#flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
-#top { position: fixed; left: 0; right: 0; top: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 12px; background: linear-gradient(#000d, #0000); }
-.pill { appearance: none; background: #000b; color: #fff; border: 1px solid #fff8; border-radius: 20px;
-  padding: 8px 13px; font-size: 15px; }
-.pill:disabled { opacity: .5; }
-#st { flex: 1 1 100%; font-size: 14px; text-shadow: 0 1px 3px #000; min-height: 1.3em; }
-#ans { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 170px);
-  max-height: 42vh; overflow: auto; background: #000d; border: 1px solid #fff4; border-radius: 16px;
-  padding: 12px 14px; font-size: 19px; line-height: 1.55; }
-#ansText { white-space: pre-wrap; }
-#ansText:empty { display: none; }
-#links { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-#links:empty { display: none; }
-#ansText:empty + #links { margin-top: 0; }
-.lk { display: block; padding: 11px 14px; border-radius: 12px; background: #1d5fd1; color: #fff; text-decoration: none;
-  font-size: 17px; line-height: 1.35; }
-.lk small { display: block; opacity: .78; font-size: 13px; margin-top: 2px; }
-#heard { position: fixed; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 132px);
-  font-size: 17px; color: #ffe9a8; text-shadow: 0 1px 4px #000; min-height: 1.4em; }
-#bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-around;
-  padding: 12px 10px calc(env(safe-area-inset-bottom, 0px) + 18px); background: linear-gradient(#0000, #000e); }
-#mic { width: 96px; height: 96px; border-radius: 50%; border: 4px solid #fff; background: #d33; color: #fff;
-  font-size: 16px; font-weight: 700; line-height: 1.25; }
-#mic.on { background: #1a1; box-shadow: 0 0 0 9px #1a15; }
-#mic:disabled { background: #555; border-color: #aaa; }
-#tf { position: fixed; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 132px); display: flex; gap: 8px; }
-#ti { flex: 1; min-width: 0; font-size: 17px; padding: 11px 12px; border-radius: 12px; border: 1px solid #fff7;
-  background: #000e; color: #fff; }
-#tf button { font-size: 16px; padding: 11px 15px; border-radius: 12px; border: 0; background: #2a6; color: #fff; }
-[hidden] { display: none !important; }
+:root{--bg:#F9F8F6;--fg:#1F1E1D;--mut:#75736C;--line:#E4E1D8;--card:#FFFFFF;--ubub:#EEEBE3;--acc:#D97757;--acc2:#B9573A;
+  --btn:#2B5CD6;--code:#F2F0EA;--hdr:#F9F8F6F2;--warn:#B7791F;--bad:#C0392B;--good:#2E7D32;--shadow:0 6px 24px #0002}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#262624;--fg:#F3F2EE;--mut:#A9A69D;--line:#3D3C38;
+  --card:#30302E;--ubub:#3B3A36;--code:#1D1D1B;--hdr:#262624F2;--btn:#4A78E6;--shadow:0 6px 24px #0008}}
+:root[data-theme=dark]{--bg:#262624;--fg:#F3F2EE;--mut:#A9A69D;--line:#3D3C38;--card:#30302E;--ubub:#3B3A36;--code:#1D1D1B;
+  --hdr:#262624F2;--btn:#4A78E6;--shadow:0 6px 24px #0008}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);overflow:hidden;
+  font:16px/1.6 system-ui,"Noto Sans KR","Malgun Gothic",sans-serif;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button,input,textarea,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+#app{display:flex;flex-direction:column;height:100dvh}
+header{flex:none;display:flex;align-items:center;gap:4px;padding:calc(env(safe-area-inset-top,0px) + 4px) 6px 4px;
+  border-bottom:1px solid var(--line);background:var(--hdr);z-index:5}
+.ib{appearance:none;border:0;background:none;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;
+  font-size:20px;line-height:1;flex:none;color:var(--fg)}
+.ib:active,.ib.on{background:var(--line)}
+.ib svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#ttl{flex:1;min-width:0;border:0;background:none;text-align:left;padding:4px 4px;font-weight:600;font-size:16px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#incogTag{font-size:12px;background:#5b4bd8;color:#fff;border-radius:10px;padding:1px 8px;margin-right:4px;font-weight:500}
+#chip{flex:none;display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:16px;padding:4px 10px;
+  font-size:13px;background:var(--card);white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
+#dot{width:8px;height:8px;border-radius:50%;background:#999;flex:none}
+#dot.direct{background:#2fb35a}#dot.github{background:#e0a020}#dot.none{background:#d9534f}
+/* 카메라 칸 */
+#cam{flex:none;position:relative;background:#000;height:36vh;max-height:360px;overflow:hidden}
+#cam video{width:100%;height:100%;object-fit:cover;display:block}
+#cam .bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px;flex-wrap:wrap;
+  background:linear-gradient(#0000,#000a)}
+#cam .bar button{border:1px solid #fff9;background:#000a;color:#fff;border-radius:16px;padding:6px 12px;font-size:14px}
+#cam .tr{position:absolute;right:6px;top:6px;display:flex;gap:6px}
+#cam .tr button{border:0;background:#000a;color:#fff;border-radius:50%;width:36px;height:36px;font-size:15px}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .2s}
+#camErr{position:absolute;inset:0;display:grid;place-items:center;color:#fff;padding:20px;text-align:center;font-size:15px}
+/* 대화 */
+main{flex:1;overflow-y:auto;padding:14px 14px 24px;-webkit-overflow-scrolling:touch;scroll-behavior:auto}
+#empty{max-width:560px;margin:8vh auto 0;text-align:center}
+#empty h2{font-weight:500;font-size:24px;margin:0 0 6px;font-family:Georgia,"Noto Serif KR",serif}
+#empty p{color:var(--mut);margin:0 0 18px;font-size:14px}
+.sug{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.sug button{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:8px 12px;font-size:14px;text-align:left}
+.msg{max-width:760px;margin:0 auto 20px}
+.u{display:flex;flex-direction:column;align-items:flex-end}
+.u .bub{background:var(--ubub);border-radius:18px 18px 4px 18px;padding:9px 14px;max-width:88%;white-space:pre-wrap;
+  word-break:break-word;font-size:16px}
+.atts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin-bottom:6px;max-width:88%}
+.atts img{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:#0002}
+.fc{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card);border-radius:12px;
+  padding:7px 10px;font-size:13px;max-width:240px}
+.fc b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.fc small{color:var(--mut)}
+.fico{flex:none;width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700}
+.a .who{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:12px;margin-bottom:2px}
+.a .who i{width:16px;height:16px;border-radius:50%;background:var(--acc);display:inline-block}
+.body{word-break:break-word;font-size:16px}
+.body>:first-child{margin-top:0}.body>:last-child{margin-bottom:0}
+.body p{margin:.45em 0}
+.body h1,.body h2,.body h3,.body h4,.body h5{margin:.9em 0 .35em;line-height:1.35}
+.body h2{font-size:1.25em}.body h3{font-size:1.12em}.body h4,.body h5{font-size:1em}
+.body ul,.body ol{margin:.4em 0;padding-left:1.4em}
+.body li{margin:.15em 0}
+.body blockquote{margin:.5em 0;padding:.1em .9em;border-left:3px solid var(--line);color:var(--mut)}
+.body code{background:var(--code);border-radius:5px;padding:.1em .35em;font-size:.9em;font-family:ui-monospace,Consolas,monospace}
+.body a{color:var(--btn);word-break:break-all}
+.body hr{border:0;border-top:1px solid var(--line);margin:1em 0}
+.tw{overflow-x:auto;margin:.6em 0;border:1px solid var(--line);border-radius:10px}
+.body table{border-collapse:collapse;font-size:14px;min-width:100%}
+.body th,.body td{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.body th{background:var(--code);font-weight:600;white-space:nowrap}
+.code{margin:.6em 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--code)}
+.codeh{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mut);padding:4px 10px;
+  border-bottom:1px solid var(--line)}
+.codeh button{border:0;background:none;color:var(--mut);font-size:12px;padding:2px 4px}
+.code pre{margin:0;padding:10px;overflow-x:auto;font-size:13px;line-height:1.5}
+.code pre code{background:none;padding:0}
+.caret{display:inline-block;width:8px;height:16px;background:var(--acc);vertical-align:-2px;border-radius:2px;
+  animation:blink 1s steps(2) infinite;margin-left:2px}
+@keyframes blink{50%{opacity:0}}
+.st{color:var(--mut);font-size:13px;margin-top:6px;display:flex;align-items:center;gap:8px}
+.st .sp{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.err{color:var(--bad);font-size:14px;margin-top:6px}
+.acts{display:flex;gap:2px;margin-top:6px;align-items:center;flex-wrap:wrap}
+.acts button{border:0;background:none;color:var(--mut);font-size:13px;padding:5px 7px;border-radius:8px}
+.acts button:active{background:var(--line)}
+.acts .meta{font-size:11px;color:var(--mut);margin-left:auto;opacity:.85}
+.u .acts{justify-content:flex-end}
+/* 카드 */
+.cards{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.card{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:10px 12px;font-size:15px}
+a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:var(--card);
+  border-radius:14px;padding:10px 12px;color:var(--fg);text-decoration:none;font-size:15px;line-height:1.35}
+.lk .ic{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:17px;background:var(--code)}
+.lk .tx{flex:1;min-width:0}
+.lk small{display:block;color:var(--mut);font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.card .row button,.pbtn{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:6px 12px;font-size:14px}
+.pbtn.main,.card .row button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+.card .big{font-size:30px;font-variant-numeric:tabular-nums;font-weight:600;margin:4px 0}
+.quiz button{display:block;width:100%;text-align:left;margin-top:6px;border:1px solid var(--line);background:var(--bg);
+  border-radius:10px;padding:8px 10px;font-size:15px}
+.quiz button.ok{border-color:var(--good);background:#2e7d3222}.quiz button.no{border-color:var(--bad);background:#c0392b22}
+.memn{font-size:13px;color:var(--mut);display:flex;gap:6px;align-items:flex-start}
+.copybox{white-space:pre-wrap;background:var(--code);border-radius:8px;padding:8px 10px;margin-top:6px;font-size:14px;word-break:break-word}
+/* 입력칸 */
+#comp{flex:none;background:var(--bg);padding:6px 8px calc(env(safe-area-inset-bottom,0px) + 8px);border-top:1px solid var(--line)}
+#chips{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px}
+#chips:empty{display:none}
+.ach{position:relative;flex:none;display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);
+  border-radius:12px;padding:4px 26px 4px 4px;font-size:12px;max-width:200px}
+.ach img{width:40px;height:40px;object-fit:cover;border-radius:8px}
+.ach .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px}
+.ach .x{position:absolute;right:2px;top:2px;border:0;background:none;font-size:14px;width:22px;height:22px;color:var(--mut)}
+.ach .pg{position:absolute;left:0;bottom:0;height:3px;background:var(--acc);border-radius:2px}
+.ach.err{border-color:var(--bad)}
+.ach.edit{padding-right:26px;padding-left:10px;color:var(--acc)}
+#row{display:flex;align-items:flex-end;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:4px}
+#ta{flex:1;min-width:0;border:0;outline:0;background:none;resize:none;max-height:34vh;padding:8px 4px;line-height:1.45;font-size:16px}
+#send{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--acc);color:#fff;display:grid;place-items:center}
+#send svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#send.stop{background:var(--fg)}#send.stop svg{stroke:var(--bg);fill:var(--bg)}
+#send.mic{background:none;color:var(--fg)}#send.mic svg{stroke:var(--fg)}
+#send.rec{background:#d33}#send.rec svg{stroke:#fff}
+#opts{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center}
+.tog{border:1px solid var(--line);border-radius:14px;padding:3px 10px;background:none;color:var(--mut);font-size:12px}
+.tog.on{border-color:var(--acc);color:var(--acc);background:#d9775714}
+#heard{font-size:13px;color:var(--acc);padding:0 6px 6px;min-height:0}
+#heard:empty{display:none}
+/* 음성 대화 모드 */
+#vbar{display:flex;align-items:center;gap:12px;padding:6px 4px}
+#vbig{flex:none;width:64px;height:64px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:26px;position:relative}
+#vbig.lis{background:#d33;box-shadow:0 0 0 0 #d336;animation:pulse 1.4s infinite}
+#vbig.spk{background:#2b8a3e}
+@keyframes pulse{70%{box-shadow:0 0 0 16px #d3300}100%{box-shadow:0 0 0 0 #d3300}}
+#vtxt{flex:1;font-size:15px;color:var(--mut)}
+/* 서랍·시트 */
+#scrim{position:fixed;inset:0;background:#0007;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
+#scrim.on{opacity:1;pointer-events:auto}
+#drawer{position:fixed;top:0;bottom:0;left:0;width:min(86vw,350px);background:var(--bg);transform:translateX(-103%);
+  transition:transform .22s;z-index:21;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);box-shadow:var(--shadow)}
+#drawer.on{transform:none}
+#drawer .top{display:flex;gap:6px;padding:10px 10px 6px}
+#drawer .top button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 8px;font-size:14px}
+#drawer .top button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+#q{margin:4px 10px 6px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);outline:0}
+#list{flex:1;overflow-y:auto;padding:0 6px 10px}
+.grp{font-size:12px;color:var(--mut);padding:10px 8px 4px}
+.it{display:flex;align-items:center;border-radius:10px}
+.it.cur{background:var(--ubub)}
+.it .t{flex:1;min-width:0;border:0;background:none;text-align:left;padding:9px 8px;font-size:15px}
+.it .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .t small{display:block;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .m{border:0;background:none;width:36px;height:36px;color:var(--mut);font-size:18px}
+#drawer .bot{border-top:1px solid var(--line);padding:8px 10px calc(env(safe-area-inset-bottom,0px) + 8px);display:flex;gap:8px;align-items:center}
+#drawer .bot button{border:0;background:none;padding:8px;font-size:15px}
+#conn{font-size:12px;color:var(--mut);flex:1;text-align:right}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:90dvh;overflow-y:auto;background:var(--bg);border-radius:18px 18px 0 0;
+  transform:translateY(105%);transition:transform .22s;z-index:22;padding:8px 16px calc(env(safe-area-inset-bottom,0px) + 18px);box-shadow:var(--shadow)}
+.sheet.on{transform:none}
+.sheet .grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:4px auto 10px}
+.sheet h3{margin:6px 0 10px;font-size:17px}
+.sheet h4{margin:16px 0 6px;font-size:14px;color:var(--mut);font-weight:600}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--card);
+  border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.opt.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.opt b{display:block;font-size:15px}.opt small{display:block;color:var(--mut);font-size:12px}
+.opt .ck{margin-left:auto;color:var(--acc);font-size:18px;visibility:hidden}.opt.on .ck{visibility:visible}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{flex:1;border:0;background:var(--card);padding:8px 4px;font-size:13px;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--acc);color:#fff}
+.seg button:disabled{opacity:.45}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 2px}
+.sw small{display:block;color:var(--mut);font-size:12px}
+.sw input[type=checkbox]{width:44px;height:24px;accent-color:var(--acc)}
+.sheet textarea{width:100%;min-height:80px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 10px;outline:0;resize:vertical}
+.sheet select{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:6px 10px}
+.memi{display:flex;gap:8px;align-items:flex-start;border-bottom:1px solid var(--line);padding:7px 2px;font-size:14px}
+.memi span{flex:1}.memi button{border:0;background:none;color:var(--mut);font-size:16px}
+.plus{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.plus button{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:14px 6px;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.plus button span{font-size:24px}
+.plus button.on{border-color:var(--acc);color:var(--acc)}
+#pv{position:fixed;inset:0;background:var(--bg);z-index:30;display:flex;flex-direction:column}
+#pv .h{display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top,0px) + 6px) 8px 6px;border-bottom:1px solid var(--line)}
+#pv .h b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pvb{flex:1;overflow:auto;padding:12px}
+#pvb iframe{width:100%;height:100%;border:0;background:#fff;border-radius:8px}
+#pvb img{max-width:100%;display:block;margin:0 auto}
+#pvb pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 120px);transform:translateX(-50%);background:var(--fg);
+  color:var(--bg);padding:9px 14px;border-radius:12px;font-size:14px;max-width:88vw;z-index:40;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:.95}
+#boot{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:50;text-align:center;padding:24px;color:var(--mut)}
 </style>
 </head>
 <body>
-<video id="v" playsinline muted autoplay></video>
-<div id="flash"></div>
-<div id="top">
-  <select id="acct" class="pill" aria-label="계정"></select>
-  <button id="newc" class="pill" type="button">새 대화</button>
-  <button id="mute" class="pill" type="button">소리 켬</button>
-  <button id="zoom" class="pill" type="button" hidden>1배</button>
-  <div id="st">준비 중…</div>
+<div id="app">
+  <header>
+    <button class="ib" id="bMenu" aria-label="대화 목록"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+    <button id="ttl"><span id="incogTag" hidden>시크릿</span><span id="ttlT">새 대화</span></button>
+    <button id="chip" aria-label="모델 고르기"><i id="dot"></i><span id="chipT">Sonnet 5.5</span></button>
+    <button class="ib" id="bCam" aria-label="카메라"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg></button>
+    <button class="ib" id="bNew" aria-label="새 대화"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+  </header>
+  <div id="cam" hidden>
+    <video id="v" playsinline muted autoplay></video>
+    <div id="flash"></div>
+    <div id="camErr" hidden></div>
+    <div class="tr"><button id="bZoom" hidden>1배</button><button id="bCamX" aria-label="카메라 닫기">✕</button></div>
+    <div class="bar">
+      <button id="bWhat">이건 뭐야?</button>
+      <button id="bRead">글 읽어 줘</button>
+      <button id="bTrans">번역해 줘</button>
+      <button id="bSnap">📸 사진으로 붙이기</button>
+    </div>
+  </div>
+  <main id="main">
+    <div id="empty">
+      <h2>무엇을 도와드릴까요?</h2>
+      <p>카메라로 비추며 묻거나, 사진·파일을 올리거나, 그냥 대화하세요.</p>
+      <div class="sug">
+        <button data-act="cam">📷 카메라로 보며 묻기</button>
+        <button data-q="오늘 할 일을 정리하는 체크리스트를 만들어 줘.">✅ 할 일 정리</button>
+        <button data-act="file">📎 문서 올려 요약받기</button>
+        <button data-q="남구로역에서 서울역까지 길찾기 띄워 줘.">🗺️ 길찾기</button>
+        <button data-q="이번 주 가족 저녁 메뉴 5가지와 장보기 목록을 엑셀 파일로 만들어 줘.">📊 엑셀 만들기</button>
+        <button data-voice="1">🗣️ 말로 대화하기</button>
+      </div>
+    </div>
+    <div id="msgs"></div>
+  </main>
+  <div id="comp">
+    <div id="heard"></div>
+    <div id="chips"></div>
+    <div id="row">
+      <button class="ib" id="bPlus" aria-label="첨부"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <textarea id="ta" rows="1" placeholder="Claude에게 묻기" enterkeyhint="enter"></textarea>
+      <button class="ib" id="bVoice" aria-label="음성 대화 모드"><svg viewBox="0 0 24 24"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 10v4"/></svg></button>
+      <button id="send" class="mic" aria-label="말하기"><svg viewBox="0 0 24 24" id="sendI"></svg></button>
+    </div>
+    <div id="vbar" hidden>
+      <button id="vbig">🎤</button>
+      <div id="vtxt">말해 주세요</div>
+      <button class="pbtn" id="vEnd">끝내기</button>
+    </div>
+    <div id="opts">
+      <button class="tog" id="tWeb">🌐 웹 검색</button>
+      <button class="tog" id="tDeep">🔎 리서치</button>
+      <button class="tog" id="tCam" hidden>📷 지금 화면 함께</button>
+    </div>
+  </div>
 </div>
-<div id="ans" hidden><div id="ansText"></div><div id="links"></div></div>
-<div id="heard"></div>
-<form id="tf" hidden><input id="ti" placeholder="질문을 글로 입력" autocomplete="off" enterkeyhint="send"><button>보내기</button></form>
-<div id="bar">
-  <button id="kbd" class="pill" type="button">글로</button>
-  <button id="mic" type="button">누르고<br>말하기</button>
-  <button id="what" class="pill" type="button">이건 뭐야?</button>
-</div>
-<canvas id="c" hidden></canvas>
+<div id="scrim"></div>
+<nav id="drawer">
+  <div class="top"><button class="main" id="dNew">＋ 새 대화</button><button id="dIncog">🕶 시크릿 대화</button></div>
+  <input id="q" type="search" placeholder="대화 찾기" autocomplete="off">
+  <div id="list"></div>
+  <div class="bot"><button id="dSet">⚙ 설정</button><span id="conn">연결 확인 중…</span></div>
+</nav>
+<section class="sheet" id="sModel">
+  <div class="grab"></div><h3>모델</h3>
+  <div id="models"></div>
+  <h4>생각 깊이</h4>
+  <div class="seg" id="think"></div>
+  <p id="thinkNote" style="font-size:12px;color:var(--mut);margin:6px 2px 0"></p>
+  <div class="sw"><div>웹 검색<small>인터넷에서 찾아봐야 하는 질문은 찾아서 답해요(Sonnet·Haiku는 Opus가 이어서 찾음)</small></div><input type="checkbox" id="mWeb"></div>
+</section>
+<section class="sheet" id="sPlus">
+  <div class="grab"></div><h3>추가하기</h3>
+  <div class="plus">
+    <button id="pCam"><span>📷</span>사진 찍기</button>
+    <button id="pImg"><span>🖼️</span>앨범</button>
+    <button id="pFile"><span>📎</span>파일</button>
+    <button id="pLive"><span>👁️</span>카메라 켜기</button>
+    <button id="pDeep"><span>🔎</span>리서치</button>
+    <button id="pWeb"><span>🌐</span>웹 검색</button>
+  </div>
+  <p style="font-size:12px;color:var(--mut);margin:12px 2px 0">사진·PDF·워드·엑셀·파워포인트·한글(hwp·hwpx)·글 파일을 읽을 수 있어요(하나 30MB까지).</p>
+</section>
+<section class="sheet" id="sSet">
+  <div class="grab"></div><h3>설정</h3>
+  <h4>계정</h4>
+  <div class="sw"><div>쓸 Claude 계정<small>자동이면 사용량이 적은 계정부터 써요</small></div><select id="acct"></select></div>
+  <h4>소리</h4>
+  <div class="sw"><div>답 읽어 주기</div><select id="speak"><option value="voice">말로 물었을 때만</option><option value="always">항상</option><option value="never">안 함</option></select></div>
+  <div class="sw"><div>읽는 빠르기 <small id="rateV"></small></div><input type="range" id="rate" min="0.7" max="1.6" step="0.05" style="width:45%"></div>
+  <div class="sw"><div>음성 대화 모드에서 답 뒤에 바로 이어 듣기</div><input type="checkbox" id="autoL"></div>
+  <h4>카메라</h4>
+  <div class="sw"><div>앱을 열면 카메라 켜기</div><input type="checkbox" id="camStart"></div>
+  <h4>맞춤 지시</h4>
+  <p style="font-size:12px;color:var(--mut);margin:0 0 6px">Claude가 모든 대화에서 참고해요.</p>
+  <textarea id="pAbout" placeholder="나에 대해(예: 공인중개사이고, 구로동에서 일해요)"></textarea>
+  <textarea id="pStyle" placeholder="답 스타일(예: 결론부터 짧게, 존댓말로)" style="margin-top:8px"></textarea>
+  <div style="margin-top:8px"><button class="pbtn main" id="pSave">맞춤 지시 저장</button></div>
+  <h4>기억</h4>
+  <div class="sw"><div>기억 쓰기<small>「기억해 줘」라고 하거나 쓸모 있는 정보를 말하면 기억해 두고 다음 대화에서 써요</small></div><input type="checkbox" id="memOn"></div>
+  <div id="memList"></div>
+  <div style="margin-top:8px"><button class="pbtn" id="memClear">기억 모두 지우기</button></div>
+  <h4>화면</h4>
+  <div class="sw"><div>테마</div><select id="theme"><option value="auto">시스템 따라</option><option value="light">밝게</option><option value="dark">어둡게</option></select></div>
+  <h4>정보</h4>
+  <p id="about" style="font-size:12px;color:var(--mut);margin:0"></p>
+</section>
+<div id="pv" hidden><div class="h"><button class="ib" id="pvX">✕</button><b id="pvT"></b><button class="pbtn" id="pvDl">받기</button></div><div id="pvb"></div></div>
+<div id="toast"></div>
+<div id="boot">준비 중…</div>
+<canvas id="cv" hidden></canvas>
+<input type="file" id="inCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="inImg" accept="image/*" multiple hidden>
+<input type="file" id="inFile" multiple hidden>
 <script>
 (() => {
   "use strict";
+  const APPVER = "2026-12-12a";
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const st = t => { $("st").textContent = t; };
   const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
   const toB64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
   const fromB64 = s => Uint8Array.from(atob(String(s).replace(/\s/g, "")), c => c.charCodeAt(0));
-  const newId = () => (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)).slice(0, 18);
-  const KEYNAME = "claude-eye-key", ACCTNAME = "claude-eye-acct", MUTENAME = "claude-eye-mute";
+  const newId = () => (Date.now().toString(36) + Math.random().toString(36).slice(2, 14)).slice(0, 17);
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+    set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+    json(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   };
+  const K = { key: "claude-eye-key", opts: "eye2-opts", convs: "eye2-convs", cur: "eye2-cur", conv: "eye2-conv:" };
+  const LABEL = { sonnet: "Sonnet 5.5", opus: "Opus 5.5", haiku: "Haiku 5.5", fable: "Fable 5.2" };
+  const MODELS = [
+    ["sonnet", "Sonnet 5.5", "빠르고 똑똑함 — 기본. 인터넷이 필요하면 Opus가 이어서 찾아요"],
+    ["opus", "Opus 5.5", "가장 똑똑함 — 어려운 질문·글쓰기·분석, 직접 웹 검색"],
+    ["haiku", "Haiku 5.5", "가장 가볍고 빠름 — 간단한 질문"],
+    ["fable", "Fable 5.2", "깊은 판단·서면 — 생각 깊이는 늘 「깊게」"]];
+  const THINK = [["", "기본"], ["low", "빠르게"], ["medium", "보통"], ["high", "깊게"], ["max", "최대"]];
+  let opts = Object.assign({ model: "sonnet", think: "", web: true, account: "auto", speak: "voice", rate: 1.05, autoListen: true,
+    camStart: false, theme: "auto", attachCam: true }, ls.json(K.opts, {}));
+  const saveOpts = () => ls.set(K.opts, JSON.stringify(opts));
   let key = null, CFG = null, API = "", H = {};
-  let busy = false, listening = false, rec = null, heardFinal = "", hist = [], pre = null, sentNow = false;
-  let muted = ls.get(MUTENAME) === "1";
-  let TUN = null, mode = "github";                 // 바로 연결 주소 · 지금 쓰는 길("direct" | "github")
-  let lastHello = 0, asked = 0;
-  const idle = () => !busy && !listening;
+  let TUN = null, mode = "none", lastTunErr = "", lastHello = 0, relayVer = "", memOn = true;
+  let convs = ls.json(K.convs, []), cur = null, busy = null, pend = [], deepNext = false, editTarget = null;
+  const fileCache = {};
+
+  // ---------- 작은 도구 ----------
+  let toastT = 0;
+  function toast(t, ms) { const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), ms || 3200); }
+  const errName = e => (e && e.name === "AbortError") ? "시간 초과" : ((e && e.message) || String(e));
+  const fmtSize = n => n == null ? "" : n < 1024 ? n + "B" : n < 1048576 ? (n / 1024).toFixed(0) + "KB" : (n / 1048576).toFixed(1) + "MB";
+  const extOf = n => ((String(n || "").match(/\.([a-z0-9]+)$/i) || [])[1] || "").toLowerCase();
+  const kindOf = (n, m) => { const e = extOf(n); m = String(m || ""); if (/^(jpe?g|png|webp|gif|heic|heif|bmp)$/.test(e) || m.startsWith("image/")) return "image"; if (e === "pdf" || m === "application/pdf") return "pdf"; return "doc"; };
+  const FICO = { pdf: ["#d9534f", "PDF"], docx: ["#2b579a", "W"], doc: ["#2b579a", "W"], xlsx: ["#217346", "X"], xls: ["#217346", "X"], csv: ["#217346", "CSV"],
+    pptx: ["#d24726", "P"], ppt: ["#d24726", "P"], hwp: ["#2a6fdb", "한"], hwpx: ["#2a6fdb", "한"], md: ["#555", "MD"], txt: ["#555", "TXT"],
+    html: ["#e34c26", "</>"], htm: ["#e34c26", "</>"], svg: ["#ff9a00", "SVG"], json: ["#555", "{}"], zip: ["#777", "ZIP"] };
+  function fico(name) { const [c, t] = FICO[extOf(name)] || ["#777", (extOf(name) || "?").slice(0, 3).toUpperCase()]; return `<span class="fico" style="background:${c}">${esc(t)}</span>`; }
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); toast("복사했어요"); }
+    catch (e) { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); toast("복사했어요"); } catch (e2) { toast("복사하지 못했어요"); } a.remove(); }
+  }
+  function dayLabel(t) {
+    const d = new Date(t * 1000), n = new Date(), day = 86400000;
+    const a = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+    if (d.getTime() >= a) return "오늘";
+    if (d.getTime() >= a - day) return "어제";
+    if (d.getTime() >= a - 7 * day) return "지난 7일";
+    if (d.getTime() >= a - 30 * day) return "지난 30일";
+    return d.getFullYear() + "년 " + (d.getMonth() + 1) + "월";
+  }
 
   // ---------- 암호 ----------
-  async function enc(obj) {                        // GitHub 길: JSON → base64
+  async function enc(obj) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(obj))));
-    const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
-    return toB64(all);
+    const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12); return all;
   }
   async function dec(u8) {
     const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: u8.subarray(0, 12) }, key, u8.subarray(12));
     return JSON.parse(new TextDecoder().decode(pt));
   }
-  async function pack(obj, blob) {                 // 터널 길: 4바이트 길이 + JSON + 사진(JPEG 그대로) → 암호화
+  async function pack(obj, blob) {                 // 4바이트 길이 + JSON + 덧붙인 바이트 → 암호화
     const j = new TextEncoder().encode(JSON.stringify(obj));
     const pt = new Uint8Array(4 + j.length + (blob ? blob.length : 0));
     new DataView(pt.buffer).setUint32(0, j.length);
     pt.set(j, 4); if (blob) pt.set(blob, 4 + j.length);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, pt));
-    const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
-    return out;
+    const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out;
   }
   async function unpack(u8) {
     const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: u8.subarray(0, 12) }, key, u8.subarray(12)));
     const n = new DataView(pt.buffer, pt.byteOffset, pt.byteLength).getUint32(0);
-    return JSON.parse(new TextDecoder().decode(pt.subarray(4, 4 + n)));
+    return { o: JSON.parse(new TextDecoder().decode(pt.subarray(4, 4 + n))), blob: pt.subarray(4 + n) };
   }
 
-  // ---------- 소리 ----------
-  let spoken = 0;
-  function setMute(m) {
-    muted = m; ls.set(MUTENAME, m ? "1" : "0");
-    $("mute").textContent = m ? "소리 끔" : "소리 켬";
-    if (m && window.speechSynthesis) speechSynthesis.cancel();
+  // ---------- 길 ① 바로 연결 ----------
+  function gh(path, opt = {}) {
+    const o = Object.assign({ cache: "no-store" }, opt);
+    o.headers = Object.assign({}, H, opt.headers || {});
+    return fetch(API + path, o);
   }
-  function say(t) {                                // 줄 세워 읽기(앞 문장이 끝나면 다음 문장)
-    if (muted || !window.speechSynthesis || !t) return;
-    const u = new SpeechSynthesisUtterance(t);
-    u.lang = "ko-KR"; u.rate = 1.05;
-    const vs = speechSynthesis.getVoices().filter(v => /^ko/i.test(v.lang));
-    if (vs.length) u.voice = vs.find(v => /google/i.test(v.name)) || vs[0];
-    speechSynthesis.speak(u);
-  }
-  function speakReset() { spoken = 0; if (window.speechSynthesis) speechSynthesis.cancel(); }
-  function speak(t) { speakReset(); say(t); }      // 한꺼번에(GitHub 길)
-  const SENT = /[.?!…](?=\s)|[다요죠까네][.?!]$|,(?=\s)/g;
-  function speakProgress(text, final) {            // 바로 연결: 문장(긴 문장은 쉼표)이 끝나는 대로 읽기
-    const rest = text.slice(spoken);
-    let cut = -1;
-    if (final) cut = rest.length;
-    else {
-      SENT.lastIndex = 0; let m;
-      while ((m = SENT.exec(rest))) { const c = m.index + m[0].length; if (m[0] !== "," || c >= 12) cut = c; }
-    }
-    if (cut > 0) { const chunk = rest.slice(0, cut).trim(); spoken += cut; say(chunk); }
-  }
-
-  // ---------- 카메라 ----------
-  let stream = null, track = null, zoomSteps = [], zi = 0;
-  async function startCam() {
-    try {
-      if (stream) stream.getTracks().forEach(t => t.stop());
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-      const v = $("v"); v.srcObject = stream; await v.play().catch(() => {});
-      track = stream.getVideoTracks()[0];
-      try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (e) {}
-      const cap = track.getCapabilities ? track.getCapabilities() : {};
-      zoomSteps = [];
-      if (cap.zoom && cap.zoom.max > cap.zoom.min) {
-        zoomSteps = [cap.zoom.min];
-        [2, 3, 4].forEach(z => { if (z <= cap.zoom.max && z > cap.zoom.min) zoomSteps.push(z); });
-      }
-      zi = 0; $("zoom").hidden = zoomSteps.length < 2; $("zoom").textContent = "1배";
-      return true;
-    } catch (e) {
-      st("카메라를 켜지 못했습니다(" + (e.name || e) + ") — 주소창 왼쪽 표시를 눌러 카메라를 허용해 주세요");
-      return false;
-    }
-  }
-  $("zoom").onclick = async () => {
-    if (!track || zoomSteps.length < 2) return;
-    zi = (zi + 1) % zoomSteps.length;
-    try { await track.applyConstraints({ advanced: [{ zoom: zoomSteps[zi] }] }); $("zoom").textContent = (zi === 0 ? 1 : zoomSteps[zi]) + "배"; } catch (e) {}
-  };
-  function grabJpeg() {                            // 지금 화면 → JPEG 바이트(긴 변 1600)
-    const v = $("v");
-    if (!v.videoWidth) return Promise.resolve(null);
-    const s = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
-    const c = $("c"); c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
-    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
-    const f = $("flash"); f.style.opacity = ".45"; setTimeout(() => { f.style.opacity = "0"; }, 120);
-    return new Promise(res => c.toBlob(b => {
-      if (!b) return res(null);
-      b.arrayBuffer().then(ab => res(new Uint8Array(ab)), () => res(null));
-    }, "image/jpeg", 0.85));
-  }
-  let wl = null;
-  async function wake() {
-    try { if ("wakeLock" in navigator && !wl) { wl = await navigator.wakeLock.request("screen"); wl.addEventListener("release", () => { wl = null; }); } } catch (e) {}
-  }
-  document.addEventListener("visibilitychange", async () => {
-    if (document.visibilityState === "visible" && CFG) {
-      wake(); if (!track || track.readyState === "ended") await startCam();
-      if (Date.now() - lastHello > 8 * 60000) connect();   // 오래 쉬었다 돌아오면 다시 이어 보고 미리 띄워 달라고
-    }
-  });
-  function refreshAns() { const a = $("ans"); a.hidden = !$("ansText").textContent && !$("links").children.length; a.scrollTop = a.scrollHeight; }
-  function showAns(t) { $("ansText").textContent = t; refreshAns(); }
-
-  // ---------- 화면 단추(링크) — PC 가 만든 주소(길찾기·지도·검색·조사로 찾은 페이지) ----------
-  let popupBlocked = false;
-  function clearLinks() { $("links").textContent = ""; popupBlocked = false; refreshAns(); }
-  function openLink(url) {                         // 「띄워 줘」 — 새 탭으로 바로 연다(크롬이 막으면 단추를 누르게)
-    let w = null;
-    try { w = window.open(url, "_blank"); } catch (e) {}
-    if (w) { try { w.opener = null; } catch (e) {} } else popupBlocked = true;
-  }
-  function addLinks(list) {
-    for (const ln of list || []) {
-      if (!ln || !/^https:\/\//.test(ln.url || "")) continue;
-      const a = document.createElement("a");
-      a.className = "lk"; a.href = ln.url; a.target = "_blank"; a.rel = "noopener";
-      a.textContent = ln.title || "링크";
-      const sm = document.createElement("small"); sm.textContent = (ln.host || "") + " — 누르면 열립니다"; a.appendChild(sm);
-      $("links").appendChild(a);
-      if (ln.open) openLink(ln.url);
-    }
-    refreshAns();
-  }
-  const linkNote = links => links.length ? " (화면에 띄운 단추: " + links.map(l => l.title).join(", ") + ")" : "";
-  const blockedNote = () => popupBlocked
-    ? " · 크롬이 자동 열기를 막았어요 — 파란 단추를 누르세요(화면 아래 「팝업 차단됨」에서 「항상 표시」를 누르면 다음부터 바로 열립니다)" : "";
-
-  // ---------- 길 ① 바로 연결(터널) ----------
-  async function loadTun() {                       // PC 가 올려 둔 터널 주소(암호화) 읽기
+  async function loadTun() {
+    const t = (location.hash.match(/[#&]tun=([^&]+)/) || [])[1];      // 시험용(PC 안에서만)
+    if (t && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return decodeURIComponent(t);
     const r = await gh("/contents/tun.bin?ref=" + encodeURIComponent(CFG.branch) + "&t=" + Date.now());
     if (!r.ok) return null;
     const j = await r.json();
@@ -235,7 +426,7 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
     return (o && o.url) || null;
   }
   async function tun(op, obj, blob, ms) {
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms || 15000);
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms || 20000);
     try {
       const body = await pack(Object.assign({}, obj, { op, ts: Date.now() }), blob);
       const r = await fetch(TUN + "/x", { method: "POST", headers: { "Content-Type": "text/plain" }, body, signal: ac.signal, cache: "no-store" });
@@ -243,114 +434,27 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
       return await unpack(new Uint8Array(await r.arrayBuffer()));
     } finally { clearTimeout(tm); }
   }
-  let lastTunErr = "";                             // 바로 연결이 안 된 까닭 — GitHub 길로 물을 때 PC 기록에 남긴다
-  const errName = e => (e && e.name === "AbortError") ? "시간 초과" : ((e && e.message) || String(e));
-  async function tryDirect() {                     // 터널 주소를 읽고 hello — 되면 바로 연결로
-    try { TUN = await loadTun(); if (!TUN) lastTunErr = "PC가 터널 주소를 올려 두지 않음(터널 닫힘)"; }
-    catch (e) { TUN = null; lastTunErr = "터널 주소 읽기 실패: " + errName(e); }
-    if (!TUN) return null;
-    try {
-      const a = await tun("hello", { account: $("acct").value }, null, 6000);
-      if (a && a.ok) { mode = "direct"; lastHello = Date.now(); lastTunErr = ""; return a; }
-      lastTunErr = "터널 hello 거절: " + ((a && a.error) || "-");
-    } catch (e) { lastTunErr = "터널 hello 실패: " + errName(e); }
-    return null;
-  }
-  let connecting = null;
-  function connect() {
-    if (!connecting) connecting = (async () => {
-      const a0 = asked;
-      const a = await tryDirect();
-      if (a) { if (asked === a0 && idle()) st("준비됨 · PC 바로 연결(계정 " + a.account + "번) — 비추고 가운데 버튼을 눌러 말하세요"); return; }
-      mode = "github";
-      await helloGithub();
-    })().finally(() => { connecting = null; });
-    return connecting;
-  }
-  setInterval(() => {
-    if (!CFG || !idle() || connecting || document.visibilityState !== "visible") return;
-    const a0 = asked;
-    if (mode === "github") {                       // GitHub 길로 쓰는 동안 45초마다 바로 연결이 되는지 다시 본다
-      tryDirect().then(a => { if (a && asked === a0 && idle()) st("준비됨 · PC 바로 연결(계정 " + a.account + "번)"); });
-    } else if (Date.now() - lastHello > 5 * 60000) {
-      // 바로 연결: 화면을 켜 둔 동안 5분마다 hello — PC 가 다음 질문용 claude 를 계속 띄워 두게(10분 묻지 않으면 끄므로)
-      lastHello = Date.now();
-      tun("hello", { account: $("acct").value }, null, 6000).then(a => { if (!(a && a.ok)) throw new Error("거절"); }).catch(e => {
-        mode = "github"; lastTunErr = "5분마다 hello 실패: " + errName(e);
-        if (asked === a0 && idle()) st("바로 연결이 끊겼습니다 — 다시 잇는 중(그동안 GitHub 길)");
-        connect();
-      });
-    }
-  }, 45000);
-
-  async function askDirect(q, p, id, t0) {
-    let jpg = null, iid = null;
-    if (p) { jpg = await p.jpg; if (await p.up) iid = p.iid; }
-    else jpg = await grabJpeg();
-    // accepted: PC가 질문을 받았는지 — 받았으면 GitHub 길로 넘어가도 다시 묻지 않고 그 답을 받아 온다(ref)
-    const fail = (e, accepted, what) => { const x = new Error(what + ": " + errName(e)); x.jpg = jpg; x.accepted = accepted; return x; };
-    let a;
-    try { a = await tun("ask", { id, q, iid, history: hist.slice(-6), account: $("acct").value }, iid ? null : jpg, 15000); }
-    catch (e) { throw fail(e, false, "질문 보내기 실패"); }
-    if (!a.ok) throw fail(new Error(a.error || "-"), false, "PC가 질문을 받지 못함");
-    st("Claude가 보고 생각하는 중…");
-    let n = 0, li = 0, sst = "", text = "", first = null, fails = 0, links = [];
-    while (Date.now() - t0 < 300000) {
-      let r;
-      try { r = await tun("poll", { id, n, li, st: sst, wait: 2.5 }, null, 8000); fails = 0; }
-      catch (e) { if (++fails >= 4) throw fail(e, true, "답 받기 " + fails + "번 실패"); await sleep(500); continue; }
-      if (r.links && r.links.length) { li = r.li; links = links.concat(r.links); addLinks(r.links); }
-      if (typeof r.status === "string") sst = r.status;
-      if (r.t) {
-        if (first === null) first = Date.now() - t0;
-        text += r.t; n = r.n; showAns(text); speakProgress(text, false);
-      }
-      if (r.done) {
-        const sec = ((Date.now() - t0) / 1000).toFixed(1);
-        if (r.ok) {
-          speakProgress(text, true);
-          hist.push({ q, a: text + linkNote(links) }); if (hist.length > 8) hist = hist.slice(-8);
-          st("답 " + sec + "초 · 첫마디 " + (first === null ? "-" : (first / 1000).toFixed(1)) + "초 · 계정 " + r.account + "번 · 바로 연결"
-             + (links.length ? " · 단추 " + links.length + "개" : "") + blockedNote());
-        } else {
-          showAns("답을 받지 못했습니다: " + (r.error || "알 수 없는 오류")); st("오류 · " + sec + "초");
-        }
-        return;
-      }
-      if (sst) st(sst + " · " + Math.round((Date.now() - t0) / 1000) + "초");   // 인터넷 조사 중(Opus)
-      else if (r.t) st("말하는 중…");
-    }
-    const x = new Error("5분이 지나도 답이 오지 않았습니다 — PC 상태를 확인해 주세요"); x.noFallback = true; throw x;
-  }
 
   // ---------- 길 ② GitHub ----------
-  function gh(path, opt = {}) {
-    const o = Object.assign({ cache: "no-store" }, opt);
-    o.headers = Object.assign({}, H, opt.headers || {});
-    return fetch(API + path, o);
-  }
-  // 질문 올리기: 같은 가지에 커밋이 동시에 들어가면(hello·PC 의 지우기·답 올리기) GitHub 가 409 를 준다 → 잠깐 쉬고 다시.
-  async function putReq(id, obj, message) {
-    const body = JSON.stringify({ message, content: await enc(obj), branch: CFG.branch });
+  async function putReq(id, bytes, message) {
+    const body = JSON.stringify({ message, content: toB64(bytes), branch: CFG.branch });
     let r = null;
     for (let i = 0; i < 6; i++) {
       r = await gh("/contents/req/" + id + ".bin", { method: "PUT", headers: { "Content-Type": "application/json" }, body });
-      if (r.ok || r.status === 422) return true;             // 422 = 이미 있음(앞 시도가 실제로 들어갔음)
+      if (r.ok || r.status === 422) return true;
       if (r.status !== 409 && r.status < 500) break;
       await sleep(200 + i * 300);
     }
     throw new Error("보내기 실패(HTTP " + (r ? r.status : "-") + ") — 인터넷 연결을 확인해 주세요");
   }
-  // 답 기다리기: 가지 머리를 0.5초마다 ETag 로 살핀다 — 바뀐 게 없으면 304(GitHub 한도에 안 셈).
-  // 바뀌었을 때만 답 파일을 보고, 혹시 몰라 4초마다 한 번은 직접 본다. ETag 가 안 되는 브라우저면 1초마다 직접 본다.
   let etagOk = true;
-  async function waitAnswer(id, t0, opt = {}) {
-    const limit = opt.limit || 300000, quiet = !!opt.quiet;
+  async function waitRes(id, t0, opt = {}) {
+    const limit = opt.limit || 300000;
     let etag = null, lastDirect = 0;
     const ref = "?ref=" + encodeURIComponent(CFG.branch) + "&t=";
     while (Date.now() - t0 < limit) {
-      await sleep(etagOk ? 500 : 1000);
-      const el = Math.round((Date.now() - t0) / 1000);
+      await sleep(etagOk ? 600 : 1200);
+      if (opt.onTick) opt.onTick(Math.round((Date.now() - t0) / 1000));
       try {
         let changed = false;
         if (etagOk) {
@@ -365,175 +469,1036 @@ html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: h
           const r = await gh("/contents/res/" + id + ".bin" + ref + Date.now());
           if (r.ok) {
             const j = await r.json();
-            // ★12-11: contents API 가 엉뚱한 파일 내용을 준 일이 있었다(크기 359 인데 535바이트) — 안 풀리면 지문(sha)으로 다시 받는다
-            if (j.content) { try { return await dec(fromB64(j.content)); } catch (e) { console.warn("contents 내용이 안 풀림 → blob 으로 다시"); } }
+            if (j.content) { try { return await unpack(fromB64(j.content)); } catch (e) {} }
             const b = await gh("/git/blobs/" + j.sha);
-            return await dec(fromB64((await b.json()).content));
+            return await unpack(fromB64((await b.json()).content));
           }
         }
-      } catch (e) { /* 다음 차례에 다시 */ }
-      if (quiet) continue;
-      if (el > 90) st("답이 늦습니다(" + el + "초) — 인터넷 조사 중이거나, PC가 꺼져 있거나 인터넷이 끊겼을 수 있습니다");
-      else st("Claude가 보고 생각하는 중… " + el + "초 (GitHub 길)");
+      } catch (e) {}
     }
-    throw new Error("5분이 지나도 답이 오지 않았습니다 — PC 상태를 확인해 주세요");
+    throw new Error(Math.round(limit / 60000) + "분이 지나도 답이 오지 않았습니다 — PC 상태를 확인해 주세요");
   }
-  async function helloGithub() {                   // GitHub 길: PC에 미리 띄워 달라고 + 「PC 연결됨」
-    lastHello = Date.now();
-    const id = newId(), a0 = asked;
+  async function ghOp(op, obj, blob, opt = {}) {
+    const id = newId();
+    const o = Object.assign({}, obj, { op, ts: Date.now() });
+    if (lastTunErr) o.why = lastTunErr;
+    await putReq(id, await pack(o, blob), "eye " + op);
+    return await waitRes(id, Date.now(), opt);
+  }
+  async function call(op, obj, blob, opt = {}) {     // 바로 연결이 되면 그 길로, 아니면 GitHub 길로
+    if (mode === "direct" && TUN) {
+      try { return await tun(op, obj || {}, blob, opt.ms || 20000); }
+      catch (e) { setMode("github"); lastTunErr = op + " 실패: " + errName(e); setTimeout(connect, 3000); }
+    }
+    if (!CFG) throw new Error("아직 준비 중입니다");
+    return await ghOp(op, obj || {}, blob, opt);
+  }
+  function setMode(m) {
+    mode = m;
+    $("dot").className = m;
+    $("conn").textContent = m === "direct" ? "PC 바로 연결" : m === "github" ? "GitHub 길(느림)" : "PC 연결 안 됨";
+  }
+  async function tryDirect() {
+    try { TUN = await loadTun(); if (!TUN) lastTunErr = "PC가 터널 주소를 올려 두지 않음"; }
+    catch (e) { TUN = null; lastTunErr = "터널 주소 읽기 실패: " + errName(e); }
+    if (!TUN) return null;
     try {
-      await putReq(id, { v: 1, id, ts: Date.now(), account: $("acct").value, hello: true, why: lastTunErr || undefined }, "eye hello");
-      const a = await waitAnswer(id, Date.now(), { limit: 30000, quiet: true });
-      if (asked === a0 && idle() && a && a.hello) st("준비됨 · PC 연결됨(GitHub 길 · 조금 느림, 계정 " + a.account + "번) — 비추고 가운데 버튼을 눌러 말하세요");
+      const a = (await tun("hello", helloArgs(), null, 7000)).o;
+      if (a && a.ok) { setMode("direct"); lastHello = Date.now(); lastTunErr = ""; onHello(a); return a; }
+      lastTunErr = "터널 hello 거절: " + ((a && a.error) || "-");
+    } catch (e) { lastTunErr = "터널 hello 실패: " + errName(e); }
+    return null;
+  }
+  const helloArgs = () => ({ account: opts.account, model: opts.model, think: opts.think || undefined, web: opts.web });
+  function onHello(a) {
+    relayVer = a.ver || "";
+    if (typeof a.mem_on === "boolean") memOn = a.mem_on;
+    if (!relayVer) toast("PC 중계가 옛 판이에요 — 새 기능이 안 될 수 있어요(PC 중계를 다시 시작해야 함)", 6000);
+    $("about").textContent = "화면 " + APPVER + " · PC 중계 " + (relayVer || "옛 판") + " · " + (mode === "direct" ? "바로 연결" : "GitHub 길") +
+      " · 계정 " + (a.account || "-") + "번";
+  }
+  let connecting = null;
+  function connect() {
+    if (!connecting) connecting = (async () => {
+      const a = await tryDirect();
+      if (a) return true;
+      try {
+        lastHello = Date.now();
+        const r = (await ghOp("hello", helloArgs(), null, { limit: 40000 })).o;
+        if (r && r.ok) { setMode("github"); onHello(r); return true; }
+      } catch (e) {}
+      setMode("none");
+      return false;
+    })().finally(() => { connecting = null; });
+    return connecting;
+  }
+  setInterval(() => {
+    if (!CFG || busy || connecting || document.visibilityState !== "visible") return;
+    if (mode !== "direct") tryDirect().then(a => { if (a) { toast("PC 바로 연결됨"); if (cur && !cur.incog) syncConv(); } });
+    else if (Date.now() - lastHello > 5 * 60000) {
+      lastHello = Date.now();
+      tun("hello", helloArgs(), null, 7000).then(r => { if (!(r.o && r.o.ok)) throw new Error("거절"); })
+        .catch(e => { setMode("github"); lastTunErr = "5분마다 hello 실패: " + errName(e); connect(); });
+    }
+  }, 45000);
+
+  // ---------- 마크다운(안전하게: 글은 모두 이스케이프, 링크는 https 만) ----------
+  function inl(s) {
+    return String(s).split(/(`[^`\n]+`)/g).map(p => {
+      if (p.length > 1 && p[0] === "`" && p[p.length - 1] === "`") return "<code>" + esc(p.slice(1, -1)) + "</code>";
+      let t = esc(p);
+      t = t.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, a, u) => '<a href="' + u + '" target="_blank" rel="noopener">' + a + "</a>");
+      t = t.replace(/(^|[\s(（])(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"。，])/g, (m, a, u) => a + '<a href="' + u + '" target="_blank" rel="noopener">' + u + "</a>");
+      t = t.replace(/\*\*([^*\n]+?)\*\*/g, "<b>$1</b>").replace(/__([^_\n]+?)__/g, "<b>$1</b>");
+      t = t.replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![*\w])/g, "$1<i>$2</i>");
+      t = t.replace(/~~([^~\n]+)~~/g, "<s>$1</s>");
+      return t;
+    }).join("");
+  }
+  const LI = /^(\s*)([-*+•]|\d+[.)])\s+(.*)$/;
+  function list(L, i) {
+    const f = L[i].match(LI), base = f[1].length, ord = /\d/.test(f[2]);
+    let h = ord ? (parseInt(f[2], 10) !== 1 ? '<ol start="' + parseInt(f[2], 10) + '">' : "<ol>") : "<ul>";
+    while (i < L.length) {
+      const m = L[i].match(LI);
+      if (!m) {
+        if (!L[i].trim() && i + 1 < L.length && LI.test(L[i + 1]) && L[i + 1].match(LI)[1].length >= base) { i++; continue; }
+        break;
+      }
+      const ind = m[1].length;
+      if (ind < base) break;
+      if (ind > base) { const [sub, ni] = list(L, i); h = h.replace(/<\/li>$/, sub + "</li>"); i = ni; continue; }
+      if (/\d/.test(m[2]) !== ord) break;
+      let tx = m[3]; i++;
+      while (i < L.length && L[i].trim() && !LI.test(L[i]) && /^\s{2,}/.test(L[i])) { tx += "\n" + L[i].trim(); i++; }
+      h += "<li>" + inl(tx).replace(/\n/g, "<br>") + "</li>";
+    }
+    return [h + (ord ? "</ol>" : "</ul>"), i];
+  }
+  const TSEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+  const cells = l => { l = l.trim(); if (l.startsWith("|")) l = l.slice(1); if (l.endsWith("|")) l = l.slice(0, -1); return l.split("|").map(c => c.trim()); };
+  function md(src) {
+    const L = String(src || "").replace(/\r/g, "").split("\n");
+    let h = "", i = 0;
+    while (i < L.length) {
+      const l = L[i];
+      let m = l.match(/^\s*```\s*([\w+#.-]*)\s*$/);
+      if (m) {
+        const code = []; let j = i + 1;
+        while (j < L.length && !/^\s*```\s*$/.test(L[j])) code.push(L[j++]);
+        h += '<div class="code"><div class="codeh"><span>' + esc(m[1] || "코드") + '</span><button data-cp="1">복사</button></div><pre><code>' + esc(code.join("\n")) + "</code></pre></div>";
+        i = j + 1; continue;
+      }
+      if (!l.trim()) { i++; continue; }
+      m = l.match(/^(#{1,6})\s+(.*)$/);
+      if (m) { const n = Math.min(5, m[1].length + 1); h += "<h" + n + ">" + inl(m[2]) + "</h" + n + ">"; i++; continue; }
+      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { h += "<hr>"; i++; continue; }
+      if (l.includes("|") && i + 1 < L.length && TSEP.test(L[i + 1])) {
+        const head = cells(l); let t = '<div class="tw"><table><thead><tr>' + head.map(c => "<th>" + inl(c) + "</th>").join("") + "</tr></thead><tbody>";
+        i += 2;
+        while (i < L.length && L[i].includes("|") && L[i].trim()) { t += "<tr>" + cells(L[i]).map(c => "<td>" + inl(c) + "</td>").join("") + "</tr>"; i++; }
+        h += t + "</tbody></table></div>"; continue;
+      }
+      if (/^\s*>/.test(l)) {
+        const q = []; while (i < L.length && /^\s*>/.test(L[i])) q.push(L[i++].replace(/^\s*>\s?/, ""));
+        h += "<blockquote>" + md(q.join("\n")) + "</blockquote>"; continue;
+      }
+      if (LI.test(l)) { const [lh, ni] = list(L, i); h += lh; i = ni; continue; }
+      const p = [];
+      while (i < L.length && L[i].trim() && !/^\s*```/.test(L[i]) && !/^#{1,6}\s/.test(L[i]) && !LI.test(L[i]) && !/^\s*>/.test(L[i])
+             && !(L[i].includes("|") && i + 1 < L.length && TSEP.test(L[i + 1]))) p.push(L[i++]);
+      if (!p.length) { h += "<p>" + inl(L[i++]) + "</p>"; continue; }
+      h += "<p>" + p.map(inl).join("<br>") + "</p>";
+    }
+    return h;
+  }
+  function plain(t) {                              // 소리로 읽을 글(마크다운·주소·코드·출처 목록 빼기)
+    t = String(t || "");
+    const cut = t.search(/^\s*(\*\*|#+\s*)?\s*(sources?|출처|참고\s*자료)\s*(\*\*)?\s*[:：]/im);
+    if (cut >= 0) t = t.slice(0, cut);
+    return t.replace(/```[\s\S]*?(```|$)/g, " 코드는 화면을 보세요. ")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/https?:\/\/\S+/g, "")
+      .replace(/^\s*#+\s*/gm, "").replace(/^\s*([-*+•]|\d+[.)])\s+/gm, "").replace(/^\s*>\s?/gm, "")
+      .replace(/^\s*\|?\s*:?-{2,}.*$/gm, "").replace(/\*\*|__|~~|`/g, "").replace(/\s*\|\s*/g, ", ").replace(/[*#]/g, "");
+  }
+
+  // ---------- 소리 ----------
+  let spoken = 0, ttsOn = false;
+  function say(t) {
+    if (!window.speechSynthesis || !t || !t.trim()) return;
+    const u = new SpeechSynthesisUtterance(t.trim());
+    u.lang = "ko-KR"; u.rate = +opts.rate || 1.05;
+    const vs = speechSynthesis.getVoices().filter(v => /^ko/i.test(v.lang));
+    if (vs.length) u.voice = vs.find(v => /google/i.test(v.name)) || vs[0];
+    speechSynthesis.speak(u);
+  }
+  function speakReset() { spoken = 0; ttsOn = false; if (window.speechSynthesis) speechSynthesis.cancel(); }
+  const SENT = /[.?!…](?=\s)|[다요죠까네][.?!]$|[.?!](?=["'」』)]?\n)|,(?=\s)|\n\n/g;
+  function speakProgress(text, final) {
+    const p = plain(text), rest = p.slice(spoken);
+    let cut = -1;
+    if (final) cut = rest.length;
+    else { SENT.lastIndex = 0; let m; while ((m = SENT.exec(rest))) { const c = m.index + m[0].length; if (m[0] !== "," || c >= 14) cut = c; } }
+    if (cut > 0) { spoken += cut; say(rest.slice(0, cut)); }
+  }
+  const wantSpeak = voice => opts.speak === "always" || (opts.speak === "voice" && voice);
+  function speakAll(text) { speakReset(); ttsOn = true; speakProgress(text, true); }
+
+  // ---------- 카메라 ----------
+  let stream = null, track = null, zoomSteps = [], zi = 0;
+  const camOn = () => !$("cam").hidden && track && track.readyState === "live";
+  async function openCam() {
+    $("cam").hidden = false; $("bCam").classList.add("on"); $("tCam").hidden = false; renderToggles();
+    $("camErr").hidden = true;
+    try {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      const v = $("v"); v.srcObject = stream; await v.play().catch(() => {});
+      track = stream.getVideoTracks()[0];
+      try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (e) {}
+      const cap = track.getCapabilities ? track.getCapabilities() : {};
+      zoomSteps = [];
+      if (cap.zoom && cap.zoom.max > cap.zoom.min) { zoomSteps = [cap.zoom.min]; [2, 3, 4].forEach(z => { if (z <= cap.zoom.max && z > cap.zoom.min) zoomSteps.push(z); }); }
+      zi = 0; $("bZoom").hidden = zoomSteps.length < 2; $("bZoom").textContent = "1배";
+      wake();
+      return true;
     } catch (e) {
-      if (asked === a0 && idle()) st("PC가 아직 응답하지 않습니다 — 물어보시면 PC가 켜질 때까지 기다립니다");
+      $("camErr").hidden = false;
+      $("camErr").textContent = "카메라를 켜지 못했습니다(" + (e.name || e) + ") — 주소창 왼쪽 표시를 눌러 카메라를 허용해 주세요";
+      return false;
     }
   }
-  async function askGithub(q, jpg, id, t0, extra) {
-    st("보내는 중…");
-    const req = { v: 1, id, ts: Date.now(), account: $("acct").value, q, image: jpg ? toB64(jpg) : null, history: hist.slice(-6) };
-    await putReq(id, Object.assign(req, extra || {}), "eye req");
-    const a = await waitAnswer(id, t0);
-    const sec = ((Date.now() - t0) / 1000).toFixed(1);
-    const links = a.links || [];
-    clearLinks(); addLinks(links);                 // (바로 연결에서 반쯤 받은 단추가 있었으면 새로 그림)
-    if (a.ok) {
-      if (!a.text.startsWith($("ansText").textContent)) speakReset();   // 반쯤 읽은 답과 같은 답이면 이어서 읽는다
-      showAns(a.text); speakProgress(a.text, true);
-      hist.push({ q, a: a.text + linkNote(links) }); if (hist.length > 8) hist = hist.slice(-8);
-      st("답 " + sec + "초 · 계정 " + a.account + "번 · GitHub 길" + (links.length ? " · 단추 " + links.length + "개" : "") + blockedNote());
-    } else {
-      showAns("답을 받지 못했습니다: " + (a.error || "알 수 없는 오류")); st("오류 · " + sec + "초");
+  function closeCam() {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null; track = null; $("cam").hidden = true; $("bCam").classList.remove("on"); $("tCam").hidden = true;
+  }
+  $("bZoom").onclick = async () => {
+    if (!track || zoomSteps.length < 2) return;
+    zi = (zi + 1) % zoomSteps.length;
+    try { await track.applyConstraints({ advanced: [{ zoom: zoomSteps[zi] }] }); $("bZoom").textContent = (zi === 0 ? 1 : zoomSteps[zi]) + "배"; } catch (e) {}
+  };
+  function grabJpeg() {
+    const v = $("v");
+    if (!camOn() || !v.videoWidth) return Promise.resolve(null);
+    const s = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+    const c = $("cv"); c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    const f = $("flash"); f.style.opacity = ".45"; setTimeout(() => { f.style.opacity = "0"; }, 120);
+    return new Promise(res => c.toBlob(b => { if (!b) return res(null); b.arrayBuffer().then(ab => res(new Uint8Array(ab)), () => res(null)); }, "image/jpeg", 0.85));
+  }
+  let wl = null;
+  async function wake() { try { if ("wakeLock" in navigator && !wl) { wl = await navigator.wakeLock.request("screen"); wl.addEventListener("release", () => { wl = null; }); } } catch (e) {} }
+
+  // ---------- 첨부 ----------
+  async function downscale(file) {                  // 큰 사진·HEIC → JPEG(긴 변 2000). 못 하면 null(원본 그대로)
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+      const big = Math.max(bmp.width, bmp.height);
+      if (big <= 2000 && file.size < 1.5 * 1048576 && /^image\/(jpeg|png|webp)$/.test(file.type)) { bmp.close && bmp.close(); return null; }
+      const s = Math.min(1, 2000 / big), c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+      const b = await new Promise(r => c.toBlob(r, "image/jpeg", 0.88));
+      return b ? new Uint8Array(await b.arrayBuffer()) : null;
+    } catch (e) { return null; }
+  }
+  async function upload(bytes, it) {
+    const PART = 2 * 1048576, parts = Math.max(1, Math.ceil(bytes.length / PART));
+    for (let i = 0; i < parts; i++) {
+      const r = (await call("up", { fid: it.fid, name: it.name, mime: it.mime, part: i, parts, warm: i === 0 ? 1 : undefined, model: opts.model, account: opts.account },
+        bytes.subarray(i * PART, (i + 1) * PART), { ms: 90000, limit: 120000 })).o;
+      if (!r.ok) throw new Error(r.error || "올리기 실패");
+      it.pct = Math.round((i + 1) / parts * 100); renderChips();
     }
+  }
+  function addFiles(list) {
+    for (const f of list) {
+      const it = { lid: newId(), fid: "f" + newId(), name: f.name || "사진.jpg", size: f.size, mime: f.type || "", kind: kindOf(f.name, f.type), pct: 0, st: "up" };
+      pend.push(it); renderChips();
+      it.p = (async () => {
+        let bytes = null;
+        if (it.kind === "image") {
+          const d = await downscale(f);
+          if (d) { bytes = d; it.name = String(it.name).replace(/\.[a-z0-9]+$/i, "") + ".jpg"; it.mime = "image/jpeg"; }
+        }
+        if (!bytes) bytes = new Uint8Array(await f.arrayBuffer());
+        if (bytes.length > 30 * 1048576) throw new Error("30MB 넘는 파일은 보낼 수 없어요");
+        it.size = bytes.length;
+        if (it.kind === "image") it.url = URL.createObjectURL(new Blob([bytes], { type: it.mime || "image/jpeg" }));
+        renderChips();
+        await upload(bytes, it);
+        it.st = "done"; renderChips();
+      })().catch(e => { it.st = "err"; it.err = errName(e); renderChips(); toast("「" + it.name + "」 올리기 실패: " + it.err); });
+    }
+  }
+  function renderChips() {
+    const c = $("chips"); c.textContent = "";
+    if (editTarget) {
+      const d = document.createElement("div"); d.className = "ach edit"; d.textContent = "✎ 고치는 중";
+      const x = document.createElement("button"); x.className = "x"; x.textContent = "✕"; x.onclick = () => { editTarget = null; $("ta").value = ""; autoSize(); renderChips(); setSendBtn(); };
+      d.appendChild(x); c.appendChild(d);
+    }
+    for (const it of pend) {
+      const d = document.createElement("div"); d.className = "ach" + (it.st === "err" ? " err" : "");
+      d.innerHTML = (it.url ? '<img src="' + it.url + '" alt="">' : fico(it.name)) + '<span class="nm">' + esc(it.name) + "<br><small>" +
+        (it.st === "err" ? "실패" : it.st === "up" ? (it.pct ? it.pct + "%" : "올리는 중") : fmtSize(it.size)) + "</small></span>";
+      if (it.st === "up") { const g = document.createElement("div"); g.className = "pg"; g.style.width = (it.pct || 4) + "%"; d.appendChild(g); }
+      const x = document.createElement("button"); x.className = "x"; x.textContent = "✕";
+      x.onclick = () => { pend = pend.filter(p => p !== it); renderChips(); setSendBtn(); };
+      d.appendChild(x); c.appendChild(d);
+    }
+    setSendBtn();
+  }
+  ["inCam", "inImg", "inFile"].forEach(id => { $(id).onchange = e => { const fs = [...e.target.files]; e.target.value = ""; closeSheets(); if (fs.length) addFiles(fs); }; });
+  $("ta").addEventListener("paste", e => { const fs = [...((e.clipboardData && e.clipboardData.files) || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
+
+  // ---------- 대화(화면) ----------
+  const mEl = {};
+  const liveCards = new WeakSet();                   // 지금 막 받은 카드(「열기」면 바로 연다 — 다시 그릴 때는 안 염)
+  function setTitle() {
+    $("ttlT").textContent = cur ? (cur.title || "새 대화") : "새 대화";
+    $("incogTag").hidden = !(cur && cur.incog);
+    document.title = (cur && cur.messages.length ? cur.title + " — " : "") + "클로드 눈";
+  }
+  function newConv(incog) {
+    if (busy) { toast("답이 끝난 뒤에 바꿀 수 있어요"); return; }
+    cur = { id: "c" + newId(), title: "새 대화", incog: !!incog, messages: [] };
+    editTarget = null; ls.set(K.cur, incog ? "" : cur.id);
+    renderAll(); closeSheets();
+    if (incog) toast("시크릿 대화 — 저장하지 않고 기억도 쓰지 않아요(PC 메모리에 6시간 뒤 사라짐)", 4500);
+  }
+  function saveCur() {
+    if (!cur || cur.incog || !cur.messages.length) return;
+    const lite = { id: cur.id, title: cur.title, messages: cur.messages.map(m => Object.assign({}, m, { files: (m.files || []).map(f => ({ fid: f.fid, name: f.name, kind: f.kind, size: f.size, cam: f.cam })) })) };
+    ls.set(K.cur, cur.id);
+    if (!ls.set(K.conv + cur.id, JSON.stringify(lite))) {      // 가득 참 — 오래된 것을 지우고 다시
+      Object.keys(localStorage).filter(k => k.startsWith(K.conv) && k !== K.conv + cur.id).forEach(k => ls.del(k));
+      ls.set(K.conv + cur.id, JSON.stringify(lite));
+    }
+    const keys = Object.keys(localStorage).filter(k => k.startsWith(K.conv));
+    if (keys.length > 6) keys.filter(k => k !== K.conv + cur.id).slice(0, keys.length - 6).forEach(k => ls.del(k));
+  }
+  function nearBottom() { const m = $("main"); return m.scrollHeight - m.scrollTop - m.clientHeight < 160; }
+  function scrollEnd(force) { const m = $("main"); if (force || nearBottom()) m.scrollTop = m.scrollHeight; }
+  function renderAll() {
+    const box = $("msgs"); box.textContent = "";
+    for (const k in mEl) delete mEl[k];
+    $("empty").hidden = !!(cur && cur.messages.length);
+    for (const m of (cur ? cur.messages : [])) box.appendChild(msgEl(m));
+    setTitle(); renderList(); scrollEnd(true);
+  }
+  function thumbSrc(f) { return f.url || (f.thumb ? "data:image/jpeg;base64," + f.thumb : ""); }
+  function msgEl(m) {
+    const d = document.createElement("div");
+    d.className = "msg " + (m.role === "user" ? "u" : "a");
+    mEl[m.id] = d;
+    if (m.role === "user") {
+      const fs = m.files || [];
+      if (fs.length) {
+        const a = document.createElement("div"); a.className = "atts";
+        for (const f of fs) {
+          if (f.kind === "image" && thumbSrc(f)) {
+            const im = document.createElement("img"); im.src = thumbSrc(f); im.alt = f.cam ? "카메라 화면" : f.name;
+            im.onclick = () => viewImage(f); a.appendChild(im);
+          } else {
+            const c = document.createElement("div"); c.className = "fc";
+            c.innerHTML = fico(f.name) + "<div><b>" + esc(f.cam ? "카메라 화면" : f.name) + "</b><small>" + fmtSize(f.size) + "</small></div>";
+            a.appendChild(c);
+          }
+        }
+        d.appendChild(a);
+      }
+      if (m.text) { const b = document.createElement("div"); b.className = "bub"; b.textContent = m.text; d.appendChild(b); }
+      const ac = document.createElement("div"); ac.className = "acts";
+      ac.appendChild(btn("고치기", () => startEdit(m)));
+      ac.appendChild(btn("복사", () => copyText(m.text || "")));
+      d.appendChild(ac);
+      return d;
+    }
+    d.innerHTML = '<div class="who"><i></i><span class="mdl"></span></div><div class="body"></div><div class="cards"></div><div class="st" hidden></div><div class="err" hidden></div><div class="acts" hidden></div>';
+    d._cards = 0;
+    updAsst(m, true);
+    return d;
+  }
+  function btn(t, f, cls) { const b = document.createElement("button"); b.textContent = t; b.onclick = f; if (cls) b.className = cls; return b; }
+  const rq = new Set(); let rqOn = false;
+  function schedule(m) { rq.add(m); if (!rqOn) { rqOn = true; requestAnimationFrame(() => { rqOn = false; const s = nearBottom(); for (const x of rq) updAsst(x); rq.clear(); if (s) scrollEnd(true); }); } }
+  function updAsst(m, first) {
+    const d = mEl[m.id]; if (!d) return;
+    d.querySelector(".mdl").textContent = m.model || LABEL[opts.model] || "";
+    d.querySelector(".body").innerHTML = md(m.text || "") + (m.pending && !m.status ? '<span class="caret"></span>' : "");
+    const cs = d.querySelector(".cards"), list = m.cards || [];
+    while (d._cards < list.length) {
+      const c = list[d._cards], live = !first && liveCards.has(c);
+      liveCards.delete(c);
+      const el = cardEl(c, live, m); if (el) cs.appendChild(el); d._cards++;
+    }
+    const st = d.querySelector(".st");
+    if (m.pending) {
+      st.hidden = false;
+      const sec = m._t0 ? " · " + Math.round((Date.now() - m._t0) / 1000) + "초" : "";
+      st.innerHTML = '<span class="sp"></span><span>' + esc(m.status || (m.text ? "쓰는 중…" : "생각하는 중…")) + sec + "</span>";
+    } else st.hidden = true;
+    const er = d.querySelector(".err");
+    er.hidden = !(m.error && !m.pending); er.textContent = m.error ? (m.stopped ? "⏹ " : "⚠ ") + m.error : "";
+    const ac = d.querySelector(".acts");
+    ac.hidden = !!m.pending;
+    if (!m.pending && !ac.childElementCount) {
+      ac.appendChild(btn("복사", () => copyText(m.text || "")));
+      ac.appendChild(btn("듣기", () => speakAll(m.text || "")));
+      ac.appendChild(btn("다시", () => retry(m)));
+      if (navigator.share) ac.appendChild(btn("공유", () => navigator.share({ text: m.text || "" }).catch(() => {})));
+      const meta = document.createElement("span"); meta.className = "meta";
+      meta.textContent = [m.secs ? m.secs + "초" : "", m.account && m.account !== "-" ? "계정 " + m.account : ""].filter(Boolean).join(" · ");
+      ac.appendChild(meta);
+    }
+  }
+  $("msgs").addEventListener("click", e => {
+    const b = e.target.closest("button[data-cp]");
+    if (b) { const pre = b.closest(".code").querySelector("pre"); copyText(pre.textContent); }
+  });
+
+  // ---------- 카드 ----------
+  const ICON = { route: "🗺️", map: "📍", search: "🔍", link: "🔗", sms: "💬", mail: "✉️", tel: "📞", cal: "📅", conv: "💭" };
+  let popupWarned = false;
+  function openUrl(url) {
+    let w = null;
+    try { w = window.open(url, "_blank"); } catch (e) {}
+    if (w) { try { w.opener = null; } catch (e) {} return true; }
+    if (!popupWarned) { popupWarned = true; toast("크롬이 자동 열기를 막았어요 — 단추를 눌러 주세요(「팝업 차단됨」에서 「항상 표시」를 누르면 다음부터 바로 열려요)", 6000); }
+    return false;
+  }
+  function handoff(url) { location.href = url; }        // 문자·메일·전화: 폰 앱으로 넘김(보내기는 사용자가 직접)
+  function cardEl(c, live, m) {
+    if (!c) return null;
+    const k = c.kind;
+    if (k === "mem") { const d = document.createElement("div"); d.className = "memn"; d.textContent = "🧠 " + c.title + (c.text ? " — " + c.text : ""); return d; }
+    if (k === "note") { const d = document.createElement("div"); d.className = "memn"; d.textContent = "⚠ " + c.title + (c.text ? " (" + c.text + ")" : ""); return d; }
+    if (["route", "map", "search", "link"].includes(k) && /^https:\/\//.test(c.url || "")) {
+      const a = document.createElement("a"); a.className = "lk"; a.href = c.url; a.target = "_blank"; a.rel = "noopener";
+      a.innerHTML = '<span class="ic">' + (ICON[k] || "🔗") + '</span><span class="tx">' + esc(c.title) + "<small>" + esc(c.host || "") + "</small></span>";
+      if (live && c.open) openUrl(c.url);
+      return a;
+    }
+    if (["sms", "mail", "tel"].includes(k) && /^(sms|mailto|tel):/.test(c.url || "")) {
+      const d = document.createElement("div"); d.className = "card";
+      const b = document.createElement("button"); b.className = "lk";
+      b.innerHTML = '<span class="ic">' + ICON[k] + '</span><span class="tx">' + esc(c.title) + "<small>" + (k === "tel" ? "누르면 전화 앱이 열려요" : "누르면 앱에 내용이 채워져요 — 보내기는 직접") + "</small></span>";
+      b.onclick = () => handoff(c.url);
+      d.appendChild(b);
+      if (c.text) { const t = document.createElement("div"); t.className = "copybox"; t.textContent = c.text; d.appendChild(t);
+        const r = document.createElement("div"); r.className = "row"; r.appendChild(btn("내용 복사", () => copyText(c.text))); d.appendChild(r); }
+      if (live && c.open && k !== "tel") setTimeout(() => handoff(c.url), 400);
+      return d;
+    }
+    if (k === "cal" && /^https:\/\//.test(c.url || "")) {
+      const d = document.createElement("div"); d.className = "card";
+      d.innerHTML = '<div class="lk" style="border:0;padding:0"><span class="ic">📅</span><span class="tx">' + esc(c.title) + "</span></div>";
+      const r = document.createElement("div"); r.className = "row";
+      r.appendChild(btn("구글 캘린더에 넣기", () => openUrl(c.url), "main"));
+      if (c.ics) r.appendChild(btn("다른 달력 앱(.ics)", () => saveBlob(new Blob([c.ics], { type: "text/calendar" }), (c.name || "일정") + ".ics")));
+      d.appendChild(r);
+      if (live && c.open) openUrl(c.url);
+      return d;
+    }
+    if (k === "copy") {
+      const d = document.createElement("div"); d.className = "card";
+      const t = document.createElement("div"); t.className = "copybox"; t.textContent = c.text; t.style.marginTop = "0";
+      const r = document.createElement("div"); r.className = "row"; r.appendChild(btn("📋 복사", () => copyText(c.text), "main"));
+      d.appendChild(t); d.appendChild(r); return d;
+    }
+    if (k === "timer") return timerEl(c, live && c.open);
+    if (k === "quiz") return quizEl(c);
+    if (k === "conv") {
+      const b = document.createElement("button"); b.className = "lk";
+      b.innerHTML = '<span class="ic">💭</span><span class="tx">' + esc(c.title) + "<small>누르면 그 대화로 가요</small></span>";
+      b.onclick = () => openConv(c.cid); return b;
+    }
+    if (k === "file") return fileEl(c, m);
+    return null;
+  }
+  function timerEl(c, auto) {
+    const d = document.createElement("div"); d.className = "card";
+    d.innerHTML = '<div>⏱ ' + esc(c.title) + '</div><div class="big">' + fmtT(c.secs) + "</div>";
+    const big = d.querySelector(".big"), r = document.createElement("div"); r.className = "row";
+    let end = 0, iv = 0, left = c.secs;
+    const tick = () => {
+      left = Math.max(0, Math.round((end - Date.now()) / 1000)); big.textContent = fmtT(left);
+      if (left <= 0) { clearInterval(iv); iv = 0; b1.textContent = "다시"; ring(c.name || "타이머"); }
+    };
+    const b1 = btn("시작", () => {
+      if (iv) { clearInterval(iv); iv = 0; b1.textContent = "계속"; return; }
+      if (left <= 0) left = c.secs;
+      end = Date.now() + left * 1000; iv = setInterval(tick, 250); b1.textContent = "멈춤"; wake();
+    }, "main");
+    r.appendChild(b1); r.appendChild(btn("처음으로", () => { clearInterval(iv); iv = 0; left = c.secs; big.textContent = fmtT(left); b1.textContent = "시작"; }));
+    d.appendChild(r);
+    const note = document.createElement("div"); note.className = "memn"; note.textContent = "화면을 켜 두면 끝날 때 소리·진동으로 알려 드려요"; d.appendChild(note);
+    if (auto) setTimeout(() => b1.click(), 300);
+    return d;
+  }
+  const fmtT = s => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+  function ring(name) {
+    try {
+      const A = new (window.AudioContext || window.webkitAudioContext)();
+      [0, .35, .7, 1.4, 1.75, 2.1].forEach(t => { const o = A.createOscillator(), g = A.createGain(); o.frequency.value = 880; o.connect(g); g.connect(A.destination);
+        g.gain.setValueAtTime(.25, A.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, A.currentTime + t + .3); o.start(A.currentTime + t); o.stop(A.currentTime + t + .3); });
+    } catch (e) {}
+    try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 800]); } catch (e) {}
+    say(name + " 시간이 다 됐어요."); toast("⏰ " + name + " — 시간이 다 됐어요", 8000);
+  }
+  function quizEl(c) {
+    const d = document.createElement("div"); d.className = "card quiz";
+    d.innerHTML = "<div>❓ " + esc(c.q) + "</div>";
+    const ex = document.createElement("div"); ex.className = "memn"; ex.hidden = true; ex.style.marginTop = "8px";
+    (c.choices || []).forEach((ch, i) => {
+      const b = btn((i + 1) + ". " + ch, () => {
+        d.querySelectorAll("button").forEach((x, j) => { x.disabled = true; if (j === c.answer) x.classList.add("ok"); });
+        if (i !== c.answer) b.classList.add("no");
+        ex.hidden = false; ex.textContent = (i === c.answer ? "✅ 맞았어요! " : "❌ 정답은 " + (c.answer + 1) + "번이에요. ") + (c.explain || "");
+      });
+      d.appendChild(b);
+    });
+    d.appendChild(ex); return d;
+  }
+  // ---------- 파일(받기·미리보기) ----------
+  async function fetchFile(cid, fid, name, mime, onPct) {
+    if (fileCache[fid]) return fileCache[fid];
+    const chunks = []; let parts = 1, size = 0;
+    for (let i = 0; i < parts; i++) {
+      const r = await call("get", { cid, fid, part: i }, null, { ms: 90000, limit: 180000 });
+      if (!r.o.ok) throw new Error(r.o.error || "받기 실패");
+      parts = r.o.parts || 1; size = r.o.size || 0; chunks.push(r.blob.slice());
+      if (onPct) onPct(Math.round((i + 1) / parts * 100));
+    }
+    const b = new Blob(chunks, { type: mime || "application/octet-stream" });
+    fileCache[fid] = b; return b;
+  }
+  function saveBlob(b, name) {
+    const u = URL.createObjectURL(b), a = document.createElement("a");
+    a.href = u; a.download = name || "파일"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    toast("「" + (name || "파일") + "」 받았어요 — 알림창이나 「다운로드」에서 열 수 있어요", 4500);
+  }
+  const PREV = /^(html?|svg|md|txt|csv|json|xml|png|jpe?g|webp|gif)$/;
+  function fileEl(c, m) {
+    const d = document.createElement("div"); d.className = "card";
+    d.innerHTML = '<div class="lk" style="border:0;padding:0">' + fico(c.name) + '<span class="tx"><b>' + esc(c.name) + "</b><small>" + fmtSize(c.size) + " · 만든 파일</small></span></div>";
+    const r = document.createElement("div"); r.className = "row";
+    const cid = c.cid || (cur && cur.id);
+    const get = async (b) => {
+      const old = b.textContent; b.disabled = true;
+      try { return await fetchFile(cid, c.fid, c.name, c.mime, p => { b.textContent = p + "%"; }); }
+      finally { b.disabled = false; b.textContent = old; }
+    };
+    if (PREV.test(extOf(c.name))) r.appendChild(btn("미리보기", async e => { try { preview(c, await get(e.target)); } catch (x) { toast("받지 못했어요: " + errName(x)); } }, "main"));
+    r.appendChild(btn("받기", async e => { try { saveBlob(await get(e.target), c.name); } catch (x) { toast("받지 못했어요: " + errName(x)); } }, PREV.test(extOf(c.name)) ? "" : "main"));
+    if (navigator.canShare) r.appendChild(btn("공유", async e => {
+      try { const b = await get(e.target); const f = new File([b], c.name, { type: c.mime || b.type });
+        if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: c.name }); else toast("이 파일은 공유할 수 없어요"); }
+      catch (x) { if (x && x.name !== "AbortError") toast("공유하지 못했어요: " + errName(x)); }
+    }));
+    d.appendChild(r); return d;
+  }
+  let pvBlob = null, pvName = "";
+  async function preview(c, b) {
+    pvBlob = b; pvName = c.name; $("pvT").textContent = c.name; const box = $("pvb"); box.textContent = "";
+    const e = extOf(c.name);
+    if (/^(png|jpe?g|webp|gif)$/.test(e)) { const im = document.createElement("img"); im.src = URL.createObjectURL(b); box.appendChild(im); }
+    else {
+      const t = await b.text();
+      if (/^(html?|svg)$/.test(e)) {
+        const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts");
+        f.srcdoc = e === "svg" ? '<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0">' + t + "</body>" : t;
+        box.style.padding = "0"; box.appendChild(f);
+      } else if (e === "md") { const dv = document.createElement("div"); dv.className = "body"; dv.innerHTML = md(t); box.appendChild(dv); }
+      else if (e === "csv") {
+        const rows = t.replace(/^﻿/, "").split(/\r?\n/).filter(Boolean).map(l => l.split(","));
+        const dv = document.createElement("div"); dv.className = "body";
+        dv.innerHTML = '<div class="tw"><table>' + rows.map((r, i) => "<tr>" + r.map(x => (i ? "<td>" : "<th>") + esc(x) + (i ? "</td>" : "</th>")).join("") + "</tr>").join("") + "</table></div>";
+        box.appendChild(dv);
+      } else { const p = document.createElement("pre"); p.textContent = t; box.appendChild(p); }
+    }
+    $("pv").hidden = false;
+  }
+  $("pvX").onclick = () => { $("pv").hidden = true; $("pvb").textContent = ""; $("pvb").style.padding = ""; };
+  $("pvDl").onclick = () => { if (pvBlob) saveBlob(pvBlob, pvName); };
+  async function viewImage(f) {
+    const src = thumbSrc(f);
+    pvBlob = null; pvName = f.name || "사진.jpg"; $("pvT").textContent = f.cam ? "카메라 화면" : (f.name || "사진");
+    const box = $("pvb"); box.textContent = ""; const im = document.createElement("img"); im.src = src; box.appendChild(im); $("pv").hidden = false;
+    if (f.fid && cur) { try { const b = await fetchFile(cur.id, f.fid, f.name, "image/jpeg"); pvBlob = b; im.src = URL.createObjectURL(b); } catch (e) {} }
   }
 
   // ---------- 묻기 ----------
-  async function ask(q, p) {
+  function autoSize() { const t = $("ta"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, innerHeight * 0.34) + "px"; }
+  $("ta").addEventListener("input", () => { autoSize(); setSendBtn(); });
+  $("ta").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendFromBox(); } });
+  const ICONS = {
+    send: '<path d="M12 19V5M5 12l7-7 7 7"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="1.5"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>' };
+  function setSendBtn() {
+    const b = $("send"), has = $("ta").value.trim() || pend.length;
+    let k = busy ? "stop" : (listening ? "rec" : (has ? "send" : "mic"));
+    b.className = k === "send" ? "" : k; $("sendI").innerHTML = ICONS[k === "rec" ? "mic" : k];
+    b.setAttribute("aria-label", { stop: "멈추기", send: "보내기", mic: "말하기", rec: "듣는 중(누르면 끝)" }[k]);
+  }
+  $("send").onclick = () => {
+    if (busy) { stopNow(); return; }
+    if (listening) { try { rec.stop(); } catch (e) {} return; }
+    if ($("ta").value.trim() || pend.length) sendFromBox(); else listen(false);
+  };
+  function sendFromBox() {
+    const q = $("ta").value; if (!q.trim() && !pend.length && !camOn()) return;
+    $("ta").value = ""; autoSize();
+    const o = {}; if (editTarget) { o.trunc = editTarget.id; o.mid = editTarget.id; o.keepFiles = editTarget.files; }
+    editTarget = null; renderChips();
+    send(q, o);
+  }
+  function startEdit(m) {
     if (busy) return;
-    busy = true; $("mic").disabled = true; $("what").disabled = true;
-    speakReset(); clearLinks();
-    const id = newId(), t0 = Date.now();
-    lastHello = Date.now(); asked++;
-    $("heard").textContent = "질문: " + q;
-    showAns("");
-    try {
-      if (mode === "direct" && TUN) {
-        try { await askDirect(q, p, id, t0); return; }
-        catch (e) {
-          if (e && e.noFallback) throw e;
-          // 터널이 안 됨 → 같은 사진으로 GitHub 길. PC가 이미 받은 질문이면 다시 묻지 않고 그 답을 받아 온다(ref).
-          mode = "github"; lastTunErr = (e && e.message) || String(e);
-          st("바로 연결이 끊겨 GitHub 길로 " + (e.accepted ? "답을 받아 옵니다…" : "보냅니다…"));
-          const jpg = e.jpg || (p ? await p.jpg : await grabJpeg());
-          await askGithub(q, jpg, newId(), Date.now(), { ref: e.accepted ? id : undefined, why: lastTunErr });
-          return;
-        }
-      }
-      const jpg = p ? await p.jpg : await grabJpeg();
-      await askGithub(q, jpg, id, t0, lastTunErr ? { why: lastTunErr } : null);
-    } catch (e) {
-      showAns((e && e.message) || String(e)); st("오류");
-    } finally {
-      busy = false; $("mic").disabled = false; $("what").disabled = false;
-      // GitHub 길로 답한 뒤에는 곧바로 바로 연결이 되는지 다시 본다(글줄은 그대로 둠)
-      if (mode === "github" && CFG) setTimeout(() => { if (mode === "github" && idle() && !connecting) tryDirect(); }, 2000);
+    editTarget = m; $("ta").value = m.text || ""; autoSize(); $("ta").focus(); renderChips();
+  }
+  function retry(am) {
+    if (busy || !cur) return;
+    const i = cur.messages.indexOf(am); let u = null;
+    for (let j = i - 1; j >= 0; j--) if (cur.messages[j].role === "user") { u = cur.messages[j]; break; }
+    if (!u) return;
+    send(u.text || "", { trunc: u.id, mid: u.id, keepFiles: u.files, voice: false });
+  }
+  async function stopNow() {
+    if (!busy) return;
+    speakReset();
+    try { await call("stop", { id: busy.jid }, null, { ms: 8000, limit: 60000 }); } catch (e) { toast("멈추지 못했어요: " + errName(e)); }
+  }
+  async function send(q, o = {}) {
+    if (busy) return;
+    if (!CFG) { toast("아직 준비 중이에요"); return; }
+    q = String(q || "").trim();
+    for (const it of pend) if (it.st === "up") { toast("올리는 중인 첨부를 기다려요…"); break; }
+    await Promise.all(pend.map(p => p.p).filter(Boolean));
+    const files = pend.filter(p => p.st === "done");
+    const keep = (o.keepFiles || []).filter(f => f.fid);
+    let camBlob = o.camBlob || null;
+    if (!camBlob && !o.camFid && camOn() && opts.attachCam) camBlob = await grabJpeg();
+    if (!q && !files.length && !keep.length && !camBlob && !o.camFid) return;
+    if (!cur) newConv(false);
+    if (o.trunc) { const k = cur.messages.findIndex(m => m.id === o.trunc); if (k >= 0) { cur.messages.splice(k); renderAll(); } }
+    const jid = "j" + newId(), mid = o.mid || ("u" + newId());
+    const um = { id: mid, role: "user", text: q, t: Date.now() / 1000, voice: !!o.voice,
+      files: keep.map(f => Object.assign({}, f)).concat(files.map(f => ({ fid: f.fid, name: f.name, kind: f.kind, size: f.size, url: f.url }))) };
+    if (o.camFid) um.files.push({ fid: o.camFid, name: "카메라 화면.jpg", kind: "image", cam: true, url: o.camUrl });
+    if (camBlob) um.files.push({ fid: "", name: "카메라 화면.jpg", kind: "image", cam: true, size: camBlob.length, url: URL.createObjectURL(new Blob([camBlob], { type: "image/jpeg" })) });
+    const am = { id: jid, role: "assistant", text: "", cards: [], pending: jid, t: Date.now() / 1000, model: LABEL[opts.model], _t0: Date.now() };
+    cur.messages.push(um, am);
+    pend = []; renderChips();
+    $("empty").hidden = true;
+    $("msgs").appendChild(msgEl(um)); $("msgs").appendChild(msgEl(am)); scrollEnd(true);
+    const req = { v: 2, id: jid, cid: cur.id, mid, q, incog: cur.incog || undefined,
+      files: um.files.filter(f => f.fid).map(f => f.fid), cams: um.files.filter(f => f.cam && f.fid).map(f => f.fid),
+      model: opts.model, think: opts.think || undefined, web: opts.web, deep: (o.deep || deepNext) || undefined,
+      voice: !!o.voice, account: opts.account, trunc: o.trunc || undefined };
+    if (req.deep) am.status = "리서치 시작 — 몇 분 걸려요";
+    deepNext = false; renderToggles();
+    busy = { jid, am, um, voice: !!o.voice }; setSendBtn(); speakReset(); ttsOn = wantSpeak(!!o.voice);
+    const tick = setInterval(() => schedule(am), 1000);
+    try { await runAsk(req, camBlob, am, um); }
+    catch (e) { am.pending = null; am.error = errName(e); am.ok = false; }
+    finally {
+      clearInterval(tick); am.pending = null; busy = null; setSendBtn(); schedule(am);
+      if (ttsOn) speakProgress(am.text || "", true);
+      saveCur(); setTitle(); refreshList();
+      if (voiceMode) afterAnswer();
     }
   }
+  function applyAsk(a, um) {
+    if (a.title && cur) { cur.title = a.title; setTitle(); }
+    if (Array.isArray(a.files) && a.files.length) {
+      const local = um.files.filter(f => f.url);
+      um.files = a.files.map(f => { const l = local.find(x => x.fid === f.fid) || (f.cam ? local.find(x => x.cam && !x.fid) : null); return Object.assign({}, f, { url: l ? l.url : undefined }); });
+    }
+  }
+  function applyPoll(r, am) {
+    if (r.links && r.links.length) { r.links.forEach(c => liveCards.add(c)); am.cards = (am.cards || []).concat(r.links); }
+    if (typeof r.status === "string") am.status = r.status;
+    if (r.t) { am.text += r.t; if (ttsOn) speakProgress(am.text, false); }
+    if (r.model) am.model = r.model;
+    if (r.title && cur && r.cid === cur.id && cur.title !== r.title) { cur.title = r.title; setTitle(); }
+    if (r.done) {
+      am.ok = r.ok; am.error = r.error || ""; am.account = r.account; am.secs = r.secs; am.stopped = r.stopped;
+      if (r.stopped && !am.error) am.error = "멈췄습니다";
+      if (r.stopped && am.error === "멈췄습니다" && am.text) am.error = "중간에 멈췄습니다";
+    }
+    schedule(am);
+  }
+  async function follow(jid, am) {
+    let n = (am.text || "").length, li = (am.cards || []).length, st = am.status || "", fails = 0;
+    for (;;) {
+      let r;
+      try { r = (await tun("poll", { id: jid, n, li, st, wait: 2.5 }, null, 9000)).o; fails = 0; }
+      catch (e) { if (++fails >= 4) { const x = new Error("답 받기 " + fails + "번 실패: " + errName(e)); x.accepted = true; throw x; } await sleep(600); continue; }
+      if (r.gone) { am.error = r.error; return; }
+      applyPoll(r, am);
+      n = r.n != null ? r.n : n; if (r.li != null) li = r.li; st = typeof r.status === "string" ? r.status : st;
+      if (r.done) return;
+    }
+  }
+  async function runAsk(req, blob, am, um) {
+    if (mode === "direct" && TUN) {
+      let accepted = false;
+      try {
+        const a = (await tun("ask", req, blob, 30000)).o;
+        if (!a.ok) { const x = new Error(a.error || "PC가 질문을 받지 못했습니다"); x.hard = true; throw x; }
+        accepted = true; applyAsk(a, um);
+        await follow(req.id, am);
+        return;
+      } catch (e) {
+        if (e.hard) throw e;
+        setMode("github"); lastTunErr = errName(e); accepted = accepted || !!e.accepted;
+        am.status = "바로 연결이 끊겨 GitHub 길로 " + (accepted ? "답을 받아 옵니다…" : "보냅니다…"); schedule(am);
+        const r2 = Object.assign({}, req, accepted ? { ref: req.id, trunc: req.mid } : {});
+        await viaGithub(r2, accepted ? null : blob, am);
+        setTimeout(connect, 2000);
+        return;
+      }
+    }
+    await viaGithub(req, blob, am);
+    if (mode !== "direct") setTimeout(connect, 2000);
+  }
+  async function viaGithub(req, blob, am) {
+    const r = (await ghOp("ask", req, blob, { limit: 1800000, onTick: s => { am.status = (req.ref ? "답을 받아 오는 중" : "답을 기다리는 중") + " (GitHub 길)"; schedule(am); } })).o;
+    if (!r.ok && !r.text && r.error && !r.done) throw new Error(r.error);
+    const txt = String(r.text || "");
+    if (!txt.startsWith(am.text || "")) { speakReset(); ttsOn = wantSpeak(!!(busy && busy.voice)); }
+    const old = (am.cards || []).length, cards = r.links || [];
+    cards.slice(old).forEach(c => liveCards.add(c));
+    am.text = txt; am.cards = cards; am.status = "";
+    if (r.title && cur) { cur.title = r.title; setTitle(); }
+    applyPoll(Object.assign({}, r, { t: "", links: [] }), am);
+    if (cur && !cur.incog) setTimeout(syncConv, 500);
+  }
 
-  // ---------- 말 알아듣기 ----------
-  function toggleType(show) {
-    const f = $("tf"); f.hidden = (show === undefined) ? !f.hidden : !show;
-    if (!f.hidden) $("ti").focus();
-  }
-  function preUpload() {                           // 바로 연결이면 말하기를 누른 순간의 사진을 먼저 보내 둔다
-    if (mode !== "direct" || !TUN) return null;
-    const iid = newId(), jpg = grabJpeg();
-    const up = jpg.then(j => j ? tun("img", { iid, account: $("acct").value }, j, 15000).then(a => !!(a && a.ok), () => false) : false);
-    return { iid, jpg, up };
-  }
+  // ---------- 말 알아듣기·음성 대화 모드 ----------
+  let rec = null, listening = false, heardFinal = "", sentNow = false, preCam = null, voiceMode = false, noSpeech = 0;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   function setupSpeech() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { $("mic").innerHTML = "글로<br>묻기"; $("mic").onclick = () => toggleType(true); return; }
+    if (!SR) return;
     rec = new SR(); rec.lang = "ko-KR"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
     rec.onresult = e => {
       let fin = "", inter = "";
       for (let i = 0; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) fin += r[0].transcript; else inter += r[0].transcript; }
       if (fin) heardFinal = fin;
-      $("heard").textContent = fin || inter;
-      if (fin && !inter && !sentNow) {             // 최종 결과가 나왔다 — 마이크가 닫히기(onend)를 기다리지 않고 바로 보낸다
-        const q = fin.trim(), p = pre;
-        if (q) { sentNow = true; heardFinal = ""; pre = null; ask(q, p); }
-      }
+      $("heard").textContent = "🎤 " + (fin || inter);
+      if (voiceMode) $("vtxt").textContent = fin || inter;
+      if (fin && !inter && !sentNow) { sentNow = true; finishHeard(); }
     };
     rec.onerror = e => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") st("마이크가 막혀 있습니다 — 주소창 왼쪽 표시를 눌러 마이크를 허용해 주세요");
-      else if (e.error === "no-speech") st("말소리를 듣지 못했습니다 — 다시 눌러 말해 주세요");
-      else if (e.error !== "aborted") st("말 듣기 오류: " + e.error);
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") { toast("마이크가 막혀 있어요 — 주소창 왼쪽 표시를 눌러 마이크를 허용해 주세요", 6000); voiceOff(); }
+      else if (e.error === "no-speech") { noSpeech++; if (!voiceMode) toast("말소리를 듣지 못했어요"); }
+      else if (e.error !== "aborted") toast("말 듣기 오류: " + e.error);
     };
     rec.onend = () => {
-      listening = false; $("mic").classList.remove("on"); $("mic").innerHTML = "누르고<br>말하기";
-      if (sentNow) return;                         // 이미 보냄
-      const q = heardFinal.trim(), p = pre; heardFinal = ""; pre = null;
-      if (q) ask(q, p);
-    };
-    $("mic").onclick = () => {
-      if (busy) return;
-      if (listening) { rec.stop(); return; }
-      speakReset();
-      heardFinal = ""; sentNow = false; $("heard").textContent = "";
-      try {
-        rec.start(); listening = true; $("mic").classList.add("on"); $("mic").innerHTML = "듣는 중<br>(누르면 끝)"; st("듣는 중… 말을 멈추면 보냅니다");
-        pre = preUpload();
-      } catch (e) { st("말 듣기를 시작하지 못했습니다 — 다시 눌러 주세요"); }
-      wake();
+      listening = false; setSendBtn(); setVState();
+      if (!sentNow) {
+        if (heardFinal.trim()) { sentNow = true; finishHeard(); return; }
+        $("heard").textContent = "";
+        if (voiceMode) { if (noSpeech >= 2) { voiceOff(); toast("말이 없어 음성 대화를 끝냈어요"); } else setTimeout(() => { if (voiceMode && !busy) listen(true); }, 300); }
+      }
     };
   }
-  $("kbd").onclick = () => toggleType();
-  $("tf").onsubmit = e => { e.preventDefault(); const q = $("ti").value.trim(); if (!q || busy) return; $("ti").value = ""; toggleType(false); ask(q, null); };
-  $("what").onclick = () => { if (!busy) ask("지금 카메라에 보이는 것이 무엇인지 알려 줘.", null); };
-  $("newc").onclick = () => { hist = []; showAns(""); clearLinks(); $("heard").textContent = ""; st("새 대화를 시작합니다 — 앞의 대화는 잊습니다"); };
-  $("mute").onclick = () => setMute(!muted);
-  $("acct").onchange = () => { ls.set(ACCTNAME, $("acct").value); connect(); };
+  function finishHeard() {
+    const q = heardFinal.trim(), pc = preCam; heardFinal = ""; preCam = null;
+    $("heard").textContent = "";
+    if (!q) return;
+    noSpeech = 0;
+    (async () => {
+      const c = pc ? await pc : null;
+      send(q, { voice: true, camFid: c && c.fid, camUrl: c && c.url, camBlob: c && !c.fid ? c.blob : null });
+    })();
+  }
+  function preUpload() {                            // 말하기를 누른 순간의 카메라 화면 — 바로 연결이면 먼저 올려 둔다
+    if (!camOn() || !opts.attachCam) return null;
+    return (async () => {
+      const blob = await grabJpeg(); if (!blob) return null;
+      const url = URL.createObjectURL(new Blob([blob], { type: "image/jpeg" }));
+      if (mode !== "direct") return { blob, url };
+      const fid = "c" + newId();
+      try {
+        const r = (await tun("up", { fid, name: "카메라 화면.jpg", mime: "image/jpeg", part: 0, parts: 1, warm: 1, model: opts.model, account: opts.account }, blob, 15000)).o;
+        return r.ok ? { fid, url } : { blob, url };
+      } catch (e) { return { blob, url }; }
+    })();
+  }
+  function listen(fromVoiceMode) {
+    if (!rec) { toast("이 브라우저는 말 알아듣기가 안 돼요 — 크롬으로 열어 주세요"); return; }
+    if (busy || listening) return;
+    speakReset();
+    heardFinal = ""; sentNow = false;
+    try { rec.start(); listening = true; preCam = preUpload(); setSendBtn(); setVState(); $("heard").textContent = "🎤 듣는 중… 말을 멈추면 보내요"; }
+    catch (e) { toast("말 듣기를 시작하지 못했어요 — 다시 눌러 주세요"); }
+    wake();
+  }
+  function setVState() {
+    const b = $("vbig");
+    b.className = listening ? "lis" : (window.speechSynthesis && speechSynthesis.speaking ? "spk" : "");
+    if (!voiceMode) return;
+    if (listening) { b.textContent = "🎤"; if (!$("vtxt").textContent || $("vtxt").dataset.s !== "l") { $("vtxt").textContent = "듣고 있어요…"; $("vtxt").dataset.s = "l"; } }
+    else if (busy) { b.textContent = "…"; $("vtxt").textContent = busy.am && busy.am.status ? busy.am.status : "생각하는 중…"; $("vtxt").dataset.s = "b"; }
+    else if (window.speechSynthesis && speechSynthesis.speaking) { b.textContent = "🔊"; $("vtxt").textContent = "말하는 중 — 누르면 끊고 들어요"; $("vtxt").dataset.s = "s"; }
+    else { b.textContent = "🎤"; $("vtxt").textContent = "누르면 들어요"; $("vtxt").dataset.s = "i"; }
+  }
+  function voiceOn() {
+    if (!rec) { toast("이 브라우저는 말 알아듣기가 안 돼요"); return; }
+    voiceMode = true; noSpeech = 0; $("row").hidden = true; $("vbar").hidden = false; $("bVoice").classList.add("on");
+    listen(true);
+  }
+  function voiceOff() {
+    voiceMode = false; $("row").hidden = false; $("vbar").hidden = true; $("bVoice").classList.remove("on");
+    if (listening) { try { rec.abort(); } catch (e) {} }
+  }
+  function afterAnswer() {                          // 답을 다 읽으면 다시 듣기
+    const t0 = Date.now();
+    const w = setInterval(() => {
+      setVState();
+      if (!voiceMode) { clearInterval(w); return; }
+      const sp = window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending);
+      if (!sp && Date.now() - t0 > 600) { clearInterval(w); if (opts.autoListen && !busy) listen(true); else setVState(); }
+    }, 300);
+  }
+  $("vbig").onclick = () => {
+    if (listening) { try { rec.stop(); } catch (e) {} return; }
+    if (busy) { stopNow(); return; }
+    if (window.speechSynthesis && speechSynthesis.speaking) speakReset();
+    listen(true);
+  };
+  $("vEnd").onclick = () => { speakReset(); voiceOff(); };
+  $("bVoice").onclick = () => voiceMode ? voiceOff() : voiceOn();
+
+  // ---------- 서랍(대화 목록) ----------
+  function openDrawer() { $("drawer").classList.add("on"); $("scrim").classList.add("on"); refreshList(); }
+  function closeSheets() { ["drawer", "sModel", "sPlus", "sSet"].forEach(id => $(id).classList.remove("on")); $("scrim").classList.remove("on"); }
+  function openSheet(id) { closeSheets(); $(id).classList.add("on"); $("scrim").classList.add("on"); }
+  $("scrim").onclick = closeSheets;
+  $("bMenu").onclick = openDrawer;
+  let listQ = "", listT = 0;
+  function renderList(items) {
+    items = items || convs;
+    const box = $("list"); box.textContent = "";
+    if (!items.length) { box.innerHTML = '<div class="grp">' + (listQ ? "찾은 대화가 없어요" : "아직 대화가 없어요") + "</div>"; return; }
+    let g = "";
+    for (const c of items) {
+      const lb = listQ ? "찾은 대화" : dayLabel(c.updated || 0);
+      if (lb !== g) { g = lb; const h = document.createElement("div"); h.className = "grp"; h.textContent = lb; box.appendChild(h); }
+      const it = document.createElement("div"); it.className = "it" + (cur && c.id === cur.id ? " cur" : "");
+      const t = document.createElement("button"); t.className = "t";
+      t.innerHTML = "<div>" + esc(c.title || "새 대화") + "</div>" + (c.snip || c.last ? "<small>" + esc(c.snip || c.last) + "</small>" : "");
+      t.onclick = () => { closeSheets(); openConv(c.id); };
+      const m = document.createElement("button"); m.className = "m"; m.textContent = "⋯";
+      m.onclick = () => convMenu(c);
+      it.appendChild(t); it.appendChild(m); box.appendChild(it);
+    }
+  }
+  async function refreshList() {
+    if (!CFG || mode === "none") { renderList(); return; }
+    try {
+      const r = (await call("convs", listQ ? { q: listQ } : {}, null, { ms: 15000, limit: 60000 })).o;
+      if (!r.ok) return;
+      if (listQ) { renderList(r.items || []); return; }
+      convs = r.items || []; ls.set(K.convs, JSON.stringify(convs.slice(0, 200))); renderList();
+    } catch (e) {}
+  }
+  $("q").addEventListener("input", () => { clearTimeout(listT); listT = setTimeout(() => { listQ = $("q").value.trim(); refreshList(); }, 400); });
+  async function convMenu(c) {
+    const act = prompt("「" + (c.title || "새 대화") + "」\n1 = 이름 바꾸기, 2 = 지우기", "1");
+    if (act === "1") {
+      const t = prompt("새 이름", c.title || ""); if (!t || !t.trim()) return;
+      try { await call("ren", { cid: c.id, title: t.trim() }); if (cur && cur.id === c.id) { cur.title = t.trim(); setTitle(); saveCur(); } refreshList(); } catch (e) { toast("바꾸지 못했어요: " + errName(e)); }
+    } else if (act === "2") {
+      if (!confirm("이 대화를 지울까요? 첨부·만든 파일도 PC에서 지워져요.")) return;
+      try { await call("del", { cid: c.id }); ls.del(K.conv + c.id); convs = convs.filter(x => x.id !== c.id); if (cur && cur.id === c.id) newConv(false); renderList(); refreshList(); }
+      catch (e) { toast("지우지 못했어요: " + errName(e)); }
+    }
+  }
+  async function openConv(cid) {
+    if (busy) { toast("답이 끝난 뒤에 옮길 수 있어요"); return; }
+    const cached = ls.json(K.conv + cid, null);
+    cur = cached ? Object.assign({ incog: false }, cached) : { id: cid, title: (convs.find(c => c.id === cid) || {}).title || "불러오는 중…", incog: false, messages: [] };
+    editTarget = null; ls.set(K.cur, cid); renderAll();
+    await syncConv();
+  }
+  async function syncConv() {                       // PC 의 원본으로 맞춘다(사진 미리보기·끝나지 않은 답 포함)
+    if (!cur || !CFG || mode === "none" || busy) return;
+    const cid = cur.id;
+    try {
+      const r = (await call("conv", { cid }, null, { ms: 20000, limit: 90000 })).o;
+      if (!cur || cur.id !== cid || busy) return;
+      if (!r.ok) { if (cur.messages.length && !cur.incog) toast(r.error || "대화를 불러오지 못했어요"); return; }
+      const c = r.conv;
+      cur = { id: c.id, title: c.title, incog: !!c.incog, messages: c.messages || [] };
+      renderAll(); saveCur();
+      const p = cur.messages.find(m => m.role === "assistant" && m.pending);
+      if (p && mode === "direct") resume(p);
+    } catch (e) {}
+  }
+  async function resume(am) {                       // 끝나지 않은 답(폰을 껐다 켬 등) 이어 받기
+    if (busy) return;
+    am._t0 = Date.now(); busy = { jid: am.pending, am, voice: false }; setSendBtn(); ttsOn = false;
+    try { await follow(am.pending, am); } catch (e) { am.error = errName(e); }
+    finally { am.pending = null; busy = null; setSendBtn(); schedule(am); saveCur(); refreshList(); }
+  }
+  function convMeta() { return cur; }
+
+  // ---------- 모델·추가·설정 ----------
+  function renderChip() {
+    $("chipT").textContent = LABEL[opts.model] + (opts.model !== "fable" && opts.think ? " · " + (THINK.find(t => t[0] === opts.think) || ["", ""])[1] : "") + (opts.web ? "" : " · 웹 끔");
+  }
+  function renderModels() {
+    const box = $("models"); box.textContent = "";
+    for (const [k, name, desc] of MODELS) {
+      const b = document.createElement("button"); b.className = "opt" + (opts.model === k ? " on" : "");
+      b.innerHTML = "<div><b>" + esc(name) + "</b><small>" + esc(desc) + '</small></div><span class="ck">✓</span>';
+      b.onclick = () => { opts.model = k; saveOpts(); renderModels(); renderChip(); prewarm(); };
+      box.appendChild(b);
+    }
+    const seg = $("think"); seg.textContent = "";
+    for (const [v, t] of THINK) {
+      const b = document.createElement("button"); b.textContent = t; b.className = (opts.model === "fable" ? v === "high" : (opts.think || "") === v) ? "on" : "";
+      b.disabled = opts.model === "fable";
+      b.onclick = () => { opts.think = v; saveOpts(); renderModels(); renderChip(); prewarm(); };
+      seg.appendChild(b);
+    }
+    $("thinkNote").textContent = opts.model === "fable" ? "Fable 5.2는 늘 「깊게(high)」로 생각해요." :
+      "기본: " + (opts.model === "sonnet" || opts.model === "haiku" ? "빠르게(답이 1~2초)" : "깊게") + ". 깊을수록 똑똑하지만 느려요.";
+    $("mWeb").checked = !!opts.web;
+  }
+  $("mWeb").onchange = () => { opts.web = $("mWeb").checked; saveOpts(); renderChip(); renderToggles(); prewarm(); };
+  $("chip").onclick = () => { renderModels(); openSheet("sModel"); };
+  let warmT = 0;
+  function prewarm() { clearTimeout(warmT); warmT = setTimeout(() => { if (mode === "direct") tun("hello", helloArgs(), null, 7000).then(r => onHello(r.o), () => {}); }, 600); }
+  function renderToggles() {
+    $("tWeb").classList.toggle("on", !!opts.web); $("tDeep").classList.toggle("on", deepNext);
+    $("tCam").classList.toggle("on", !!opts.attachCam);
+    $("pDeep").classList.toggle("on", deepNext); $("pWeb").classList.toggle("on", !!opts.web);
+  }
+  $("tWeb").onclick = $("pWeb").onclick = () => { opts.web = !opts.web; saveOpts(); renderToggles(); renderChip(); prewarm(); toast(opts.web ? "웹 검색 켬" : "웹 검색 끔"); };
+  $("tDeep").onclick = $("pDeep").onclick = () => { deepNext = !deepNext; renderToggles(); closeSheets(); toast(deepNext ? "리서치: 다음 질문을 여러 곳에서 깊이 찾아 보고서로 만들어요(몇 분)" : "리서치 끔", 4500); };
+  $("tCam").onclick = () => { opts.attachCam = !opts.attachCam; saveOpts(); renderToggles(); toast(opts.attachCam ? "질문할 때 지금 카메라 화면을 함께 보내요" : "카메라 화면을 보내지 않아요"); };
+  $("bPlus").onclick = () => { renderToggles(); openSheet("sPlus"); };
+  $("pCam").onclick = () => $("inCam").click();
+  $("pImg").onclick = () => $("inImg").click();
+  $("pFile").onclick = () => $("inFile").click();
+  $("pLive").onclick = () => { closeSheets(); openCam(); };
+  $("bCam").onclick = () => camOn() || !$("cam").hidden ? closeCam() : openCam();
+  $("bCamX").onclick = closeCam;
+  const camAsk = q => async () => { if (!camOn()) { const ok = await openCam(); if (!ok) return; await sleep(600); } send(q, { voice: true }); };
+  $("bWhat").onclick = camAsk("지금 카메라에 보이는 것이 무엇인지 알려 줘.");
+  $("bRead").onclick = camAsk("화면에 있는 글을 읽어 줘. 다른 나라 말이면 한국어로 옮겨서.");
+  $("bTrans").onclick = camAsk("화면에 보이는 글을 한국어로 번역해 줘.");
+  $("bSnap").onclick = async () => {
+    const b = await grabJpeg(); if (!b) return;
+    addFiles([new File([b], "사진 " + new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }).replace(/\s/g, "") + ".jpg", { type: "image/jpeg" })]);
+    toast("사진을 첨부했어요 — 질문을 쓰고 보내세요");
+  };
+  $("bNew").onclick = () => newConv(false);
+  $("dNew").onclick = () => newConv(false);
+  $("dIncog").onclick = () => newConv(true);
+  $("ttl").onclick = async () => {
+    if (!cur || !cur.messages.length) return;
+    const t = prompt("대화 이름", cur.title || ""); if (!t || !t.trim()) return;
+    cur.title = t.trim(); setTitle(); saveCur();
+    try { await call("ren", { cid: cur.id, title: cur.title }); refreshList(); } catch (e) {}
+  };
+  $("empty").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.q) send(b.dataset.q);
+    else if (b.dataset.act === "cam") openCam();
+    else if (b.dataset.act === "file") $("inFile").click();
+    else if (b.dataset.voice) voiceOn();
+  });
+  // 설정
+  $("dSet").onclick = async () => {
+    openSheet("sSet");
+    $("acct").value = opts.account; $("speak").value = opts.speak; $("rate").value = opts.rate; $("rateV").textContent = (+opts.rate).toFixed(2) + "배";
+    $("autoL").checked = !!opts.autoListen; $("camStart").checked = !!opts.camStart; $("theme").value = opts.theme;
+    try {
+      const [p, m] = await Promise.all([call("prefs", {}, null, { ms: 15000, limit: 60000 }), call("mem", { act: "get" }, null, { ms: 15000, limit: 60000 })]);
+      $("pAbout").value = p.o.about || ""; $("pStyle").value = p.o.style || ""; renderMem(m.o);
+    } catch (e) { $("memList").textContent = "PC에 연결되면 보여요"; }
+  };
+  function renderMem(m) {
+    memOn = !!m.on; $("memOn").checked = memOn;
+    const box = $("memList"); box.textContent = "";
+    if (!m.items || !m.items.length) { box.innerHTML = '<div class="memn">기억한 것이 없어요</div>'; return; }
+    for (const it of m.items.slice().reverse()) {
+      const d = document.createElement("div"); d.className = "memi";
+      d.innerHTML = "<span>" + esc(it.text) + "</span>";
+      const x = document.createElement("button"); x.textContent = "✕";
+      x.onclick = async () => { try { renderMem((await call("mem", { act: "del", mid: it.id })).o); } catch (e) { toast("지우지 못했어요"); } };
+      d.appendChild(x); box.appendChild(d);
+    }
+  }
+  $("memOn").onchange = async () => { try { renderMem((await call("mem", { act: $("memOn").checked ? "on" : "off" })).o); } catch (e) { toast("바꾸지 못했어요"); } };
+  $("memClear").onclick = async () => { if (!confirm("기억을 모두 지울까요?")) return; try { renderMem((await call("mem", { act: "clear" })).o); } catch (e) { toast("지우지 못했어요"); } };
+  $("pSave").onclick = async () => { try { await call("prefs", { about: $("pAbout").value, style: $("pStyle").value }); toast("맞춤 지시를 저장했어요"); } catch (e) { toast("저장하지 못했어요: " + errName(e)); } };
+  $("acct").onchange = () => { opts.account = $("acct").value; saveOpts(); prewarm(); };
+  $("speak").onchange = () => { opts.speak = $("speak").value; saveOpts(); };
+  $("rate").oninput = () => { opts.rate = +$("rate").value; $("rateV").textContent = opts.rate.toFixed(2) + "배"; saveOpts(); };
+  $("autoL").onchange = () => { opts.autoListen = $("autoL").checked; saveOpts(); };
+  $("camStart").onchange = () => { opts.camStart = $("camStart").checked; saveOpts(); };
+  $("theme").onchange = () => { opts.theme = $("theme").value; saveOpts(); applyTheme(); };
+  function applyTheme() {
+    if (opts.theme === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = opts.theme;
+    const dark = opts.theme === "dark" || (opts.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.querySelector('meta[name="theme-color"]').content = dark ? "#262624" : "#F9F8F6";
+  }
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible" || !CFG) return;
+    if (!$("cam").hidden && (!track || track.readyState === "ended")) await openCam();
+    if (Date.now() - lastHello > 8 * 60000 || mode !== "direct") await connect();
+    if (!busy && cur && !cur.incog && cur.messages.some(m => m.pending)) syncConv();
+  });
 
   // ---------- 시작 ----------
   async function boot() {
-    setMute(muted);
+    applyTheme(); renderChip(); renderToggles(); setSendBtn(); setMode("none");
     const inKakao = /KAKAOTALK/i.test(navigator.userAgent);
     let k = (location.hash.match(/k=([A-Za-z0-9_-]{43})/) || [])[1] || "";
-    if (k) {
-      ls.set(KEYNAME, k);
-      // 카톡 안 브라우저에서는 열쇠를 주소에 남긴다(「다른 브라우저로 열기」 때 크롬으로 같이 넘어가게)
-      if (!inKakao) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
-    }
-    else k = ls.get(KEYNAME) || "";
-    if (!k) { st("열쇠가 없습니다 — 처음 받은 링크로 열어 주세요"); return; }
+    if (k) { ls.set(K.key, k); if (!inKakao && !/[#&]tun=/.test(location.hash)) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} } }
+    else k = ls.get(K.key) || "";
+    const bootMsg = t => { $("boot").hidden = false; $("boot").textContent = t; };
+    if (!k) { bootMsg("열쇠가 없습니다 — 처음 받은 링크로 열어 주세요"); return; }
     if (inKakao) {
-      st("카톡 안에서는 마이크·말 알아듣기가 안 될 수 있어 크롬(기본 브라우저)으로 넘깁니다… 안 넘어가면 오른쪽 위 메뉴 → 「다른 브라우저로 열기」");
+      bootMsg("카톡 안에서는 마이크·말 알아듣기가 안 될 수 있어 크롬으로 넘깁니다… 안 넘어가면 오른쪽 위 메뉴 → 「다른 브라우저로 열기」");
       setTimeout(() => { location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href); }, 700);
       return;
     }
-    if (!(window.crypto && crypto.subtle)) { st("이 브라우저는 암호 기능이 없어 쓸 수 없습니다 — 크롬으로 열어 주세요"); return; }
+    if (!(window.crypto && crypto.subtle)) { bootMsg("이 브라우저는 암호 기능이 없어 쓸 수 없습니다 — 크롬으로 열어 주세요"); return; }
     try {
       key = await crypto.subtle.importKey("raw", b64u(k), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
       const r = await fetch("cfg.bin?t=" + Date.now(), { cache: "no-store" });
       if (!r.ok) throw new Error("설정 내려받기 " + r.status);
       CFG = await dec(new Uint8Array(await r.arrayBuffer()));
-    } catch (e) { st("설정을 풀지 못했습니다 — 링크의 열쇠가 맞지 않거나 인터넷이 끊겼습니다"); return; }
+    } catch (e) { bootMsg("설정을 풀지 못했습니다 — 링크의 열쇠가 맞지 않거나 인터넷이 끊겼습니다"); return; }
     API = "https://api.github.com/repos/" + CFG.owner + "/" + CFG.repo;
     H = { Authorization: "Bearer " + CFG.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
     const sel = $("acct"); sel.textContent = "";
-    [["auto", "계정 자동"]].concat((CFG.accounts || []).map(n => [String(n), "계정 " + n + "번"])).forEach(([v, t]) => {
-      const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o);
-    });
-    const saved = ls.get(ACCTNAME);
-    if (saved && [...sel.options].some(o => o.value === saved)) sel.value = saved;
+    [["auto", "자동"]].concat((CFG.accounts || []).map(n => [String(n), n + "번"])).forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o); });
+    if (![...sel.options].some(o => o.value === opts.account)) opts.account = "auto";
+    $("boot").hidden = true;
     setupSpeech();
     if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
-    const ok = await startCam();
-    wake();
-    if (ok) st("준비됨 — 비추고 가운데 버튼을 눌러 말하세요 (PC 연결 확인 중…)");
-    connect();
+    const cid = ls.get(K.cur);
+    const cached = cid ? ls.json(K.conv + cid, null) : null;
+    if (cached) { cur = Object.assign({ incog: false }, cached); } else newConv(false);
+    renderAll();
+    if (opts.camStart) openCam();
+    $("about").textContent = "화면 " + APPVER;
+    const ok = await connect();
+    if (!ok) { toast("PC가 응답하지 않아요 — PC가 켜져 있는지 확인해 주세요(물어보면 PC가 켜질 때까지 기다려요)", 6000); return; }
+    refreshList();
+    if (cached) syncConv();
   }
+  window.__eye = { md, plain, state: () => ({ mode, cur, busy: !!busy, convs: convs.length, relayVer }) };   // 시험용
   boot();
 })();
 </script>
