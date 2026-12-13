@@ -8,7 +8,10 @@
 <link rel="icon" href="icon-192.png">
 <title>클로드 눈</title>
 <!-- 클로드 눈 (2026-12-11 처음, 12-12 클로드 앱처럼 고침 — APPVER 아래): 폰 카메라로 비추며 묻고, 대화·첨부·파일 만들기·기억을
-     PC 에 로그인된 Claude 계정이 처리한다. 대화 원본은 PC(_대화\)에 있고 폰은 보여 준다. PC 의 다른 자료는 읽지 않는다.
+     PC 에 로그인된 Claude 계정이 처리한다. 대화 원본은 PC(_대화\)에 있고 폰은 보여 준다.
+     12-13 PC 연결: PC 의 Claude 메모리(나·집·가족)와 VS Code 세션 기록·소식판·E:\문서 를 「읽기만」 해서 답한다(설정에서 끔,
+     시크릿 대화는 안 씀). 「PC 세션」에서 세션을 고르면 그 세션의 기록을 바탕으로 이어서 묻는다. PC 에서 일을 시키는 것은 못 한다.
+     허용한 기기만: 기기 열쇠(ECDSA, IndexedDB, 꺼낼 수 없음)로 요청마다 서명 — 처음 쓰는 기기는 PC 에서 허용해야 한다.
      길 ① 바로 연결: PC 의 Cloudflare 무료 터널(주소는 eye-relay 가지 tun.bin, 암호화)로 바로 묻고 답을 흘려 받는다.
      길 ② GitHub: 터널이 안 될 때 — 요청을 eye-relay 가지 req/ 에 올리고 res/ 에서 답을 받는다(느림).
      오가는 내용은 전부 링크의 열쇠로 암호화(AES-GCM). -->
@@ -34,6 +37,8 @@ header{flex:none;display:flex;align-items:center;gap:4px;padding:calc(env(safe-a
 #ttl{flex:1;min-width:0;border:0;background:none;text-align:left;padding:4px 4px;font-weight:600;font-size:16px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #incogTag{font-size:12px;background:#5b4bd8;color:#fff;border-radius:10px;padding:1px 8px;margin-right:4px;font-weight:500}
+#pcsTag{font-size:12px;background:#1f7a6b;color:#fff;border-radius:10px;padding:1px 8px;margin-right:4px;font-weight:500;
+  display:inline-block;max-width:34vw;overflow:hidden;text-overflow:ellipsis;vertical-align:-3px}
 #chip{flex:none;display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:16px;padding:4px 10px;
   font-size:13px;background:var(--card);white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
 #dot{width:8px;height:8px;border-radius:50%;background:#999;flex:none}
@@ -208,13 +213,28 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   color:var(--bg);padding:9px 14px;border-radius:12px;font-size:14px;max-width:88vw;z-index:40;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:.95}
 #boot{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:50;text-align:center;padding:24px;color:var(--mut)}
+/* PC 세션·기기 허용(12-13) */
+#dPcs{margin:2px 10px 4px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 12px;font-size:14px;
+  text-align:left;display:flex;align-items:center;gap:8px}
+#dPcs small{margin-left:auto;color:var(--mut);font-size:12px}
+.pci{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 12px;margin-bottom:8px}
+.pci b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pci small{display:block;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pci .busy{color:var(--acc)}
+.it .t .pcn{color:#1f7a6b}
+#gate{position:fixed;inset:0;z-index:45;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:12px;padding:24px;text-align:center}
+#gate h2{margin:0;font-size:20px}
+#gate p{color:var(--mut);margin:0;max-width:440px;font-size:14px}
+#gate .code{font-size:38px;font-weight:700;letter-spacing:6px;font-family:ui-monospace,Consolas,monospace;background:var(--card);
+  border:1px solid var(--line);border-radius:14px;padding:6px 18px}
 </style>
 </head>
 <body>
 <div id="app">
   <header>
     <button class="ib" id="bMenu" aria-label="대화 목록"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
-    <button id="ttl"><span id="incogTag" hidden>시크릿</span><span id="ttlT">새 대화</span></button>
+    <button id="ttl"><span id="incogTag" hidden>시크릿</span><span id="pcsTag" hidden></span><span id="ttlT">새 대화</span></button>
     <button id="chip" aria-label="모델 고르기"><i id="dot"></i><span id="chipT">Sonnet 5.5</span></button>
     <button class="ib" id="bCam" aria-label="카메라"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg></button>
     <button class="ib" id="bNew" aria-label="새 대화"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
@@ -233,15 +253,28 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   </div>
   <main id="main">
     <div id="empty">
-      <h2>무엇을 도와드릴까요?</h2>
-      <p>카메라로 비추며 묻거나, 사진·파일을 올리거나, 그냥 대화하세요.</p>
-      <div class="sug">
-        <button data-act="cam">📷 카메라로 보며 묻기</button>
-        <button data-q="오늘 할 일을 정리하는 체크리스트를 만들어 줘.">✅ 할 일 정리</button>
-        <button data-act="file">📎 문서 올려 요약받기</button>
-        <button data-q="남구로역에서 서울역까지 길찾기 띄워 줘.">🗺️ 길찾기</button>
-        <button data-q="이번 주 가족 저녁 메뉴 5가지와 장보기 목록을 엑셀 파일로 만들어 줘.">📊 엑셀 만들기</button>
-        <button data-voice="1">🗣️ 말로 대화하기</button>
+      <div id="emptyMain">
+        <h2>무엇을 도와드릴까요?</h2>
+        <p>카메라로 비추며 묻거나, 사진·파일을 올리거나, 그냥 대화하세요.</p>
+        <div class="sug">
+          <button data-act="cam">📷 카메라로 보며 묻기</button>
+          <button data-q="오늘 할 일을 정리하는 체크리스트를 만들어 줘.">✅ 할 일 정리</button>
+          <button data-act="file">📎 문서 올려 요약받기</button>
+          <button data-q="남구로역에서 서울역까지 길찾기 띄워 줘.">🗺️ 길찾기</button>
+          <button data-q="이번 주 가족 저녁 메뉴 5가지와 장보기 목록을 엑셀 파일로 만들어 줘.">📊 엑셀 만들기</button>
+          <button data-voice="1">🗣️ 말로 대화하기</button>
+          <button data-act="pcs" class="pcOnly">🖥 PC 세션 이어서 묻기</button>
+        </div>
+      </div>
+      <div id="emptyPc" hidden>
+        <h2 id="emptyPcT">PC 세션 이어서 묻기</h2>
+        <p>PC(VS Code)의 이 세션 기록(지난 일 요약·최근 대화)을 바탕으로 답해요. 여기서는 읽기만 해요 — PC에서 일을 시키려면 공식 Claude 앱의 Code 탭에서 이 세션을 여세요.</p>
+        <div class="sug">
+          <button data-q="이 세션에서 지금 어디까지 했어? 짧게 정리해 줘.">📍 어디까지 했나</button>
+          <button data-q="이 세션에서 남은 할 일과 기한을 정리해 줘.">✅ 남은 할 일</button>
+          <button data-q="이 세션에서 최근에 정한 것과 사용자 결정을 알려 줘.">🧭 최근 결정</button>
+          <button data-voice="1">🗣️ 말로 묻기</button>
+        </div>
       </div>
     </div>
     <div id="msgs"></div>
@@ -270,6 +303,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 <div id="scrim"></div>
 <nav id="drawer">
   <div class="top"><button class="main" id="dNew">＋ 새 대화</button><button id="dIncog">🕶 시크릿 대화</button></div>
+  <button id="dPcs" class="pcOnly">🖥 PC 세션 이어서 묻기<small id="dPcsN"></small></button>
   <input id="q" type="search" placeholder="대화 찾기" autocomplete="off">
   <div id="list"></div>
   <div class="bot"><button id="dSet">⚙ 설정</button><span id="conn">연결 확인 중…</span></div>
@@ -294,8 +328,16 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   </div>
   <p style="font-size:12px;color:var(--mut);margin:12px 2px 0">사진·PDF·워드·엑셀·파워포인트·한글(hwp·hwpx)·글 파일을 읽을 수 있어요(하나 30MB까지).</p>
 </section>
+<section class="sheet" id="sPcs">
+  <div class="grab"></div><h3>PC 세션</h3>
+  <p style="font-size:12px;color:var(--mut);margin:0 2px 10px">지금 PC(VS Code)에서 도는 Claude 세션이에요. 고르면 그 세션의 기록(지난 일 요약·최근 대화)을 바탕으로 새 대화에서 이어서 물어요. 읽기만 해요 — PC에서 일을 시키려면 공식 Claude 앱의 Code 탭을 쓰세요.</p>
+  <div id="pcsList"><div class="memn">불러오는 중…</div></div>
+</section>
 <section class="sheet" id="sSet">
   <div class="grab"></div><h3>설정</h3>
+  <h4>PC 연결</h4>
+  <div class="sw"><div>PC 기록 쓰기<small>PC의 Claude 메모리(나·집·가족 등)와 VS Code 세션 기록·문서를 읽고 답해요(읽기만). 시크릿 대화에서는 쓰지 않아요</small></div><input type="checkbox" id="pcOn"></div>
+  <p id="devInfo" style="font-size:12px;color:var(--mut);margin:2px 2px 0"></p>
   <h4>계정</h4>
   <div class="sw"><div>쓸 Claude 계정<small>자동이면 사용량이 적은 계정부터 써요</small></div><select id="acct"></select></div>
   <h4>소리</h4>
@@ -320,6 +362,14 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 </section>
 <div id="pv" hidden><div class="h"><button class="ib" id="pvX">✕</button><b id="pvT"></b><button class="pbtn" id="pvDl">받기</button></div><div id="pvb"></div></div>
 <div id="toast"></div>
+<div id="gate" hidden>
+  <div style="font-size:40px">🔒</div>
+  <h2 id="gateT">이 기기는 아직 허용 전이에요</h2>
+  <div class="code" id="gateCode"></div>
+  <p id="gateMsg"></p>
+  <p id="gateHow">PC 앞에서 Claude에게 「클로드눈 기기 허용 <b id="gateCode2"></b>」라고 말해 주세요. 허용되면 저절로 이어져요.</p>
+  <button class="pbtn" id="gateRe">다시 확인</button>
+</div>
 <div id="boot">준비 중…</div>
 <canvas id="cv" hidden></canvas>
 <input type="file" id="inCam" accept="image/*" capture="environment" hidden>
@@ -328,7 +378,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-12a";
+  const APPVER = "2026-12-13a";
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -351,10 +401,11 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     ["fable", "Fable 5.2", "깊은 판단·서면 — 생각 깊이는 늘 「깊게」"]];
   const THINK = [["", "기본"], ["low", "빠르게"], ["medium", "보통"], ["high", "깊게"], ["max", "최대"]];
   let opts = Object.assign({ model: "sonnet", think: "", web: true, account: "auto", speak: "voice", rate: 1.05, autoListen: true,
-    camStart: false, theme: "auto", attachCam: true }, ls.json(K.opts, {}));
+    camStart: false, theme: "auto", attachCam: true, pc: true }, ls.json(K.opts, {}));
   const saveOpts = () => ls.set(K.opts, JSON.stringify(opts));
   let key = null, CFG = null, API = "", H = {};
   let TUN = null, mode = "none", lastTunErr = "", lastHello = 0, relayVer = "", memOn = true;
+  let pcAvail = false, pcsN = 0, devState = "", devHow = "";
   let convs = ls.json(K.convs, []), cur = null, busy = null, pend = [], deepNext = false, editTarget = null;
   const fileCache = {};
 
@@ -408,6 +459,53 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     return { o: JSON.parse(new TextDecoder().decode(pt.subarray(4, 4 + n))), blob: pt.subarray(4 + n) };
   }
 
+  // ---------- 기기 열쇠(12-13 — PC 가 허용한 기기만 쓸 수 있게 요청마다 서명) ----------
+  // 개인 열쇠는 꺼낼 수 없게 만들어 IndexedDB 에 둔다. 링크(열쇠)를 남이 알아도 이 기기 없이는 못 쓴다.
+  let dev = null, devName = "";
+  const toB64u = u8 => toB64(u8).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  function idbOpen() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open("eye-dev", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("k");
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+  }
+  const idbReq = (db, mode, f) => new Promise((res, rej) => {
+    const tx = db.transaction("k", mode), q = f(tx.objectStore("k"));
+    tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  });
+  async function devCodeOf(pub) {                    // PC 의 기기 코드와 같은 셈(공개 열쇠 SHA-256 → base32 앞 6자)
+    const h = new Uint8Array(await crypto.subtle.digest("SHA-256", b64u(pub)));
+    const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", bits = ((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0;
+    let s = ""; for (let i = 0; i < 6; i++) s += A[(bits >>> (27 - 5 * i)) & 31];
+    return s;
+  }
+  async function devInit() {
+    try {
+      const ua = navigator.userAgent, m = ua.match(/Android [\d.]+; ([^;)]+)\)/);
+      let model = m && m[1].trim() !== "K" ? m[1].trim() : "";
+      try { if (!model && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) model = (await navigator.userAgentData.getHighEntropyValues(["model"])).model || ""; } catch (e) {}
+      devName = ((model || (/iPhone|iPad/.test(ua) ? "iPhone" : /Android/.test(ua) ? "안드로이드" : /Windows/.test(ua) ? "Windows" : "기기")) +
+        " · " + (/SamsungBrowser/.test(ua) ? "삼성 인터넷" : /Edg\//.test(ua) ? "엣지" : /Chrome|CriOS/.test(ua) ? "크롬" : "브라우저")).slice(0, 60);
+    } catch (e) { devName = "기기"; }
+    let v = null, db = null;
+    try { db = await idbOpen(); v = await idbReq(db, "readonly", s => s.get("dev")); } catch (e) { db = null; }
+    if (!v || !v.priv || !v.pub) {
+      const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+      v = { priv: kp.privateKey, pub: toB64u(new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey))), t: Date.now() };
+      let saved = false;
+      if (db) { try { await idbReq(db, "readwrite", s => s.put(v, "dev")); saved = true; } catch (e) {} }
+      if (!saved) toast("이 브라우저는 기기 열쇠를 저장하지 못해요 — 열 때마다 새 기기로 보여 PC 허용이 다시 필요해요", 7000);
+    }
+    dev = { priv: v.priv, pub: v.pub, code: await devCodeOf(v.pub) };
+  }
+  async function signReq(o) {                       // 「eye1|ts|op|한 번 쓰는 값」 서명(r‖s 64바이트)
+    if (!dev) return o;
+    const nc = toB64u(crypto.getRandomValues(new Uint8Array(12)));
+    const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, dev.priv, new TextEncoder().encode("eye1|" + o.ts + "|" + o.op + "|" + nc));
+    return Object.assign(o, { dp: dev.pub, nc, sg: toB64u(new Uint8Array(sig)) });
+  }
+
   // ---------- 길 ① 바로 연결 ----------
   function gh(path, opt = {}) {
     const o = Object.assign({ cache: "no-store" }, opt);
@@ -428,7 +526,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   async function tun(op, obj, blob, ms) {
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms || 20000);
     try {
-      const body = await pack(Object.assign({}, obj, { op, ts: Date.now() }), blob);
+      const body = await pack(await signReq(Object.assign({}, obj, { op, ts: Date.now() })), blob);
       const r = await fetch(TUN + "/x", { method: "POST", headers: { "Content-Type": "text/plain" }, body, signal: ac.signal, cache: "no-store" });
       if (!r.ok) throw new Error("HTTP " + r.status);
       return await unpack(new Uint8Array(await r.arrayBuffer()));
@@ -480,7 +578,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   }
   async function ghOp(op, obj, blob, opt = {}) {
     const id = newId();
-    const o = Object.assign({}, obj, { op, ts: Date.now() });
+    const o = await signReq(Object.assign({}, obj, { op, ts: Date.now() }));
     if (lastTunErr) o.why = lastTunErr;
     await putReq(id, await pack(o, blob), "eye " + op);
     return await waitRes(id, Date.now(), opt);
@@ -509,13 +607,41 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     } catch (e) { lastTunErr = "터널 hello 실패: " + errName(e); }
     return null;
   }
-  const helloArgs = () => ({ account: opts.account, model: opts.model, think: opts.think || undefined, web: opts.web });
+  const pcFor = c => !!(c && !c.incog && (c.pcs || opts.pc));        // 이 대화에서 PC 기록을 쓰나
+  const helloArgs = () => ({ account: opts.account, model: opts.model, think: opts.think || undefined, web: opts.web,
+    pc: pcFor(cur) ? 1 : undefined, pcs: cur && cur.pcs ? cur.pcs.sid : undefined, dn: devName || undefined });
   function onHello(a) {
     relayVer = a.ver || "";
+    if (a.dev && a.dev !== "ok") { devBlocked(a); return; }
+    devOk(a);
     if (typeof a.mem_on === "boolean") memOn = a.mem_on;
+    pcAvail = !!a.pc; pcsN = a.pcs_n || 0; renderPcBits();
     if (!relayVer) toast("PC 중계가 옛 판이에요 — 새 기능이 안 될 수 있어요(PC 중계를 다시 시작해야 함)", 6000);
     $("about").textContent = "화면 " + APPVER + " · PC 중계 " + (relayVer || "옛 판") + " · " + (mode === "direct" ? "바로 연결" : "GitHub 길") +
-      " · 계정 " + (a.account || "-") + "번";
+      " · 계정 " + (a.account || "-") + "번" + (dev ? " · 기기 " + dev.code : "");
+  }
+  // 허용 안 된 기기: 가림막을 띄우고, 허용될 때까지 10초마다 다시 확인한다
+  let gateI = 0;
+  function devBlocked(a) {
+    devState = a.dev;
+    const pending = a.dev === "pending";
+    $("gateT").textContent = pending ? "이 기기는 아직 허용 전이에요" : "이 기기로는 쓸 수 없어요";
+    $("gateCode").textContent = $("gateCode2").textContent = (a.code || (dev && dev.code) || "");
+    $("gateCode").hidden = $("gateHow").hidden = !pending;
+    $("gateMsg").textContent = pending ? "링크만으로는 쓸 수 없고, PC에서 이 기기를 한 번 허용해야 해요." : (a.error || "기기 확인에 실패했어요");
+    $("gate").hidden = false;
+    if (!gateI) gateI = setInterval(() => { if (document.visibilityState === "visible" && !connecting) connect(); }, 10000);
+  }
+  function devOk(a) {
+    if (gateI) { clearInterval(gateI); gateI = 0; }
+    const was = !$("gate").hidden;
+    devState = a.dev || "ok"; $("gate").hidden = true;
+    if (was) { toast("이 기기가 허용됐어요"); refreshList(); if (cur && !cur.incog && cur.messages.length) syncConv(); }
+  }
+  $("gateRe").onclick = () => { if (!connecting) connect(); toast("다시 확인하는 중…"); };
+  function renderPcBits() {
+    document.querySelectorAll(".pcOnly").forEach(e => { e.hidden = !pcAvail; });
+    $("dPcsN").textContent = pcsN ? pcsN + "개" : "";
   }
   let connecting = null;
   function connect() {
@@ -705,7 +831,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   async function upload(bytes, it) {
     const PART = 2 * 1048576, parts = Math.max(1, Math.ceil(bytes.length / PART));
     for (let i = 0; i < parts; i++) {
-      const r = (await call("up", { fid: it.fid, name: it.name, mime: it.mime, part: i, parts, warm: i === 0 ? 1 : undefined, model: opts.model, account: opts.account },
+      const r = (await call("up", { fid: it.fid, name: it.name, mime: it.mime, part: i, parts, warm: i === 0 ? 1 : undefined, model: opts.model, account: opts.account, pc: pcFor(cur) ? 1 : undefined },
         bytes.subarray(i * PART, (i + 1) * PART), { ms: 90000, limit: 120000 })).o;
       if (!r.ok) throw new Error(r.error || "올리기 실패");
       it.pct = Math.round((i + 1) / parts * 100); renderChips();
@@ -758,18 +884,22 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   function setTitle() {
     $("ttlT").textContent = cur ? (cur.title || "새 대화") : "새 대화";
     $("incogTag").hidden = !(cur && cur.incog);
+    const pn = cur && cur.pcs ? cur.pcs.name : "";
+    $("pcsTag").hidden = !pn; $("pcsTag").textContent = pn ? "🖥 " + pn : "";
     document.title = (cur && cur.messages.length ? cur.title + " — " : "") + "클로드 눈";
   }
-  function newConv(incog) {
+  function newConv(incog, pcs) {
     if (busy) { toast("답이 끝난 뒤에 바꿀 수 있어요"); return; }
-    cur = { id: "c" + newId(), title: "새 대화", incog: !!incog, messages: [] };
+    cur = { id: "c" + newId(), title: pcs ? "PC 세션 이어서" : "새 대화", incog: !!incog, messages: [] };
+    if (pcs && !incog) cur.pcs = { sid: pcs.sid, name: pcs.name };
     editTarget = null; ls.set(K.cur, incog ? "" : cur.id);
     renderAll(); closeSheets();
-    if (incog) toast("시크릿 대화 — 저장하지 않고 기억도 쓰지 않아요(PC 메모리에 6시간 뒤 사라짐)", 4500);
+    if (incog) toast("시크릿 대화 — 저장하지 않고 기억·PC 기록도 쓰지 않아요(PC 메모리에 6시간 뒤 사라짐)", 4500);
+    if (cur.pcs) { prewarm(); toast("PC 세션 「" + cur.pcs.name + "」을 이어서 물어요", 3500); }
   }
   function saveCur() {
     if (!cur || cur.incog || !cur.messages.length) return;
-    const lite = { id: cur.id, title: cur.title, messages: cur.messages.map(m => Object.assign({}, m, { files: (m.files || []).map(f => ({ fid: f.fid, name: f.name, kind: f.kind, size: f.size, cam: f.cam })) })) };
+    const lite = { id: cur.id, title: cur.title, pcs: cur.pcs, messages: cur.messages.map(m => Object.assign({}, m, { files: (m.files || []).map(f => ({ fid: f.fid, name: f.name, kind: f.kind, size: f.size, cam: f.cam })) })) };
     ls.set(K.cur, cur.id);
     if (!ls.set(K.conv + cur.id, JSON.stringify(lite))) {      // 가득 참 — 오래된 것을 지우고 다시
       Object.keys(localStorage).filter(k => k.startsWith(K.conv) && k !== K.conv + cur.id).forEach(k => ls.del(k));
@@ -784,6 +914,9 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     const box = $("msgs"); box.textContent = "";
     for (const k in mEl) delete mEl[k];
     $("empty").hidden = !!(cur && cur.messages.length);
+    const linked = !!(cur && cur.pcs);
+    $("emptyMain").hidden = linked; $("emptyPc").hidden = !linked;
+    if (linked) $("emptyPcT").textContent = "🖥 「" + cur.pcs.name + "」 이어서 묻기";
     for (const m of (cur ? cur.messages : [])) box.appendChild(msgEl(m));
     setTitle(); renderList(); scrollEnd(true);
   }
@@ -1097,7 +1230,8 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     const req = { v: 2, id: jid, cid: cur.id, mid, q, incog: cur.incog || undefined,
       files: um.files.filter(f => f.fid).map(f => f.fid), cams: um.files.filter(f => f.cam && f.fid).map(f => f.fid),
       model: opts.model, think: opts.think || undefined, web: opts.web, deep: (o.deep || deepNext) || undefined,
-      voice: !!o.voice, account: opts.account, trunc: o.trunc || undefined };
+      voice: !!o.voice, account: opts.account, trunc: o.trunc || undefined,
+      pc: pcFor(cur) ? 1 : undefined, pcs: cur.pcs ? cur.pcs.sid : undefined, pcn: cur.pcs ? cur.pcs.name : undefined };
     if (req.deep) am.status = "리서치 시작 — 몇 분 걸려요";
     deepNext = false; renderToggles();
     busy = { jid, am, um, voice: !!o.voice }; setSendBtn(); speakReset(); ttsOn = wantSpeak(!!o.voice);
@@ -1224,7 +1358,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
       if (mode !== "direct") return { blob, url };
       const fid = "c" + newId();
       try {
-        const r = (await tun("up", { fid, name: "카메라 화면.jpg", mime: "image/jpeg", part: 0, parts: 1, warm: 1, model: opts.model, account: opts.account }, blob, 15000)).o;
+        const r = (await tun("up", { fid, name: "카메라 화면.jpg", mime: "image/jpeg", part: 0, parts: 1, warm: 1, model: opts.model, account: opts.account, pc: pcFor(cur) ? 1 : undefined }, blob, 15000)).o;
         return r.ok ? { fid, url } : { blob, url };
       } catch (e) { return { blob, url }; }
     })();
@@ -1276,7 +1410,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 
   // ---------- 서랍(대화 목록) ----------
   function openDrawer() { $("drawer").classList.add("on"); $("scrim").classList.add("on"); refreshList(); }
-  function closeSheets() { ["drawer", "sModel", "sPlus", "sSet"].forEach(id => $(id).classList.remove("on")); $("scrim").classList.remove("on"); }
+  function closeSheets() { ["drawer", "sModel", "sPlus", "sSet", "sPcs"].forEach(id => $(id).classList.remove("on")); $("scrim").classList.remove("on"); }
   function openSheet(id) { closeSheets(); $(id).classList.add("on"); $("scrim").classList.add("on"); }
   $("scrim").onclick = closeSheets;
   $("bMenu").onclick = openDrawer;
@@ -1291,7 +1425,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
       if (lb !== g) { g = lb; const h = document.createElement("div"); h.className = "grp"; h.textContent = lb; box.appendChild(h); }
       const it = document.createElement("div"); it.className = "it" + (cur && c.id === cur.id ? " cur" : "");
       const t = document.createElement("button"); t.className = "t";
-      t.innerHTML = "<div>" + esc(c.title || "새 대화") + "</div>" + (c.snip || c.last ? "<small>" + esc(c.snip || c.last) + "</small>" : "");
+      t.innerHTML = "<div>" + esc(c.title || "새 대화") + "</div>" + (c.snip || c.last || c.pcs ? "<small>" + (c.pcs ? '<span class="pcn">🖥 ' + esc(c.pcs) + "</span>" + (c.snip || c.last ? " · " : "") : "") + esc(c.snip || c.last || "") + "</small>" : "");
       t.onclick = () => { closeSheets(); openConv(c.id); };
       const m = document.createElement("button"); m.className = "m"; m.textContent = "⋯";
       m.onclick = () => convMenu(c);
@@ -1335,6 +1469,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
       if (!r.ok) { if (cur.messages.length && !cur.incog) toast(r.error || "대화를 불러오지 못했어요"); return; }
       const c = r.conv;
       cur = { id: c.id, title: c.title, incog: !!c.incog, messages: c.messages || [] };
+      if (c.pcs && c.pcs.sid) cur.pcs = { sid: c.pcs.sid, name: c.pcs.name || "" };
       renderAll(); saveCur();
       const p = cur.messages.find(m => m.role === "assistant" && m.pending);
       if (p && mode === "direct") resume(p);
@@ -1346,7 +1481,28 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     try { await follow(am.pending, am); } catch (e) { am.error = errName(e); }
     finally { am.pending = null; busy = null; setSendBtn(); schedule(am); saveCur(); refreshList(); }
   }
-  function convMeta() { return cur; }
+  // ---------- PC 세션(12-13): 지금 PC 에서 도는 Claude 세션을 골라 이어서 묻기 ----------
+  const PST = { idle: "쉬는 중", busy: "일하는 중", waiting: "기다리는 중" };
+  async function openPcs() {
+    if (busy) { toast("답이 끝난 뒤에 고를 수 있어요"); return; }
+    openSheet("sPcs");
+    const box = $("pcsList"); box.innerHTML = '<div class="memn">불러오는 중…</div>';
+    try {
+      const r = (await call("pcs", {}, null, { ms: 15000, limit: 60000 })).o;
+      if (!r.ok) { box.innerHTML = '<div class="memn">' + esc(r.error || "목록을 받지 못했어요") + "</div>"; return; }
+      const its = r.items || []; pcsN = its.length; renderPcBits();
+      if (!its.length) { box.innerHTML = '<div class="memn">지금 PC에서 도는 세션이 없어요</div>'; return; }
+      box.textContent = "";
+      for (const it of its) {
+        const b = document.createElement("button"); b.className = "pci";
+        b.innerHTML = "<b>" + esc(it.name) + "</b><small><span class=\"" + (it.status === "busy" ? "busy" : "") + "\">" + esc(PST[it.status] || it.status || "-") +
+          "</span> · 마지막 글 " + esc(it.last || "-") + "</small>" + (it.snip ? "<small>「" + esc(it.snip) + "」</small>" : "");
+        b.onclick = () => newConv(false, { sid: it.sid, name: it.name });
+        box.appendChild(b);
+      }
+    } catch (e) { box.innerHTML = '<div class="memn">PC에 연결되지 않았어요(' + esc(errName(e)) + ")</div>"; }
+  }
+  $("dPcs").onclick = openPcs;
 
   // ---------- 모델·추가·설정 ----------
   function renderChip() {
@@ -1412,6 +1568,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.q) send(b.dataset.q);
     else if (b.dataset.act === "cam") openCam();
+    else if (b.dataset.act === "pcs") openPcs();
     else if (b.dataset.act === "file") $("inFile").click();
     else if (b.dataset.voice) voiceOn();
   });
@@ -1420,6 +1577,10 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     openSheet("sSet");
     $("acct").value = opts.account; $("speak").value = opts.speak; $("rate").value = opts.rate; $("rateV").textContent = (+opts.rate).toFixed(2) + "배";
     $("autoL").checked = !!opts.autoListen; $("camStart").checked = !!opts.camStart; $("theme").value = opts.theme;
+    $("pcOn").checked = !!opts.pc; $("pcOn").disabled = !pcAvail;
+    $("devInfo").textContent = "이 기기 코드 " + (dev ? dev.code : "-") + " · " +
+      (devState === "ok" ? "PC가 허용한 기기" : devState === "pending" ? "허용 기다리는 중" : "확인 전") +
+      (pcAvail ? "" : " · PC 기록을 쓸 수 없는 중계(옛 판이거나 메모리 없음)");
     try {
       const [p, m] = await Promise.all([call("prefs", {}, null, { ms: 15000, limit: 60000 }), call("mem", { act: "get" }, null, { ms: 15000, limit: 60000 })]);
       $("pAbout").value = p.o.about || ""; $("pStyle").value = p.o.style || ""; renderMem(m.o);
@@ -1440,6 +1601,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   $("memOn").onchange = async () => { try { renderMem((await call("mem", { act: $("memOn").checked ? "on" : "off" })).o); } catch (e) { toast("바꾸지 못했어요"); } };
   $("memClear").onclick = async () => { if (!confirm("기억을 모두 지울까요?")) return; try { renderMem((await call("mem", { act: "clear" })).o); } catch (e) { toast("지우지 못했어요"); } };
   $("pSave").onclick = async () => { try { await call("prefs", { about: $("pAbout").value, style: $("pStyle").value }); toast("맞춤 지시를 저장했어요"); } catch (e) { toast("저장하지 못했어요: " + errName(e)); } };
+  $("pcOn").onchange = () => { opts.pc = $("pcOn").checked; saveOpts(); prewarm(); toast(opts.pc ? "PC 기록을 써요(읽기만)" : "PC 기록을 쓰지 않아요 — PC 세션을 이어 묻는 대화는 그대로 써요", 4000); };
   $("acct").onchange = () => { opts.account = $("acct").value; saveOpts(); prewarm(); };
   $("speak").onchange = () => { opts.speak = $("speak").value; saveOpts(); };
   $("rate").oninput = () => { opts.rate = +$("rate").value; $("rateV").textContent = opts.rate.toFixed(2) + "배"; saveOpts(); };
@@ -1460,7 +1622,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 
   // ---------- 시작 ----------
   async function boot() {
-    applyTheme(); renderChip(); renderToggles(); setSendBtn(); setMode("none");
+    applyTheme(); renderChip(); renderToggles(); setSendBtn(); setMode("none"); renderPcBits();
     const inKakao = /KAKAOTALK/i.test(navigator.userAgent);
     let k = (location.hash.match(/k=([A-Za-z0-9_-]{43})/) || [])[1] || "";
     if (k) { ls.set(K.key, k); if (!inKakao && !/[#&]tun=/.test(location.hash)) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} } }
@@ -1479,6 +1641,8 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
       if (!r.ok) throw new Error("설정 내려받기 " + r.status);
       CFG = await dec(new Uint8Array(await r.arrayBuffer()));
     } catch (e) { bootMsg("설정을 풀지 못했습니다 — 링크의 열쇠가 맞지 않거나 인터넷이 끊겼습니다"); return; }
+    try { await devInit(); }
+    catch (e) { bootMsg("기기 열쇠를 만들지 못했습니다(" + errName(e) + ") — 크롬 최신판으로 열어 주세요"); return; }
     API = "https://api.github.com/repos/" + CFG.owner + "/" + CFG.repo;
     H = { Authorization: "Bearer " + CFG.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
     const sel = $("acct"); sel.textContent = "";
@@ -1498,7 +1662,8 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     refreshList();
     if (cached) syncConv();
   }
-  window.__eye = { md, plain, state: () => ({ mode, cur, busy: !!busy, convs: convs.length, relayVer }) };   // 시험용
+  window.__eye = { md, plain, state: () => ({ mode, cur, busy: !!busy, convs: convs.length, relayVer, devState, pcAvail, pcsN }),
+    dev: () => (dev ? { pub: dev.pub, code: dev.code, name: devName } : null) };   // 시험용
   boot();
 })();
 </script>
