@@ -25,6 +25,7 @@
      들어감, 허락은 PC 에서). 폰에서 시킨 PC 일(📱)도 목록에 나오고, PC 제어 대화에는 「🖥 PC 기록」 단추.
      12-14c 원상회복(사용자 정정 「별도세션을 만드는걸 원한게 아닌데 … 기존세션의 대화창을 pc 와 폰에서 동기화하려고 한거야」):
      목록의 📱 별도 세션 항목을 없앴다(중계 12-14b). PC 세션에 묶인 대화의 「🖥 PC 제어」는 그 기존 세션 창으로 전해진다.
+     12-14d: 「🖥 PC 기록」으로 연 보기는 PC 의 첫 답이 오기 전 「확인 중…」(전에는 잠깐 「PC에서 닫힘 · 열려 있지 않아」로 보였다).
      허용한 기기만: 기기 열쇠(ECDSA, IndexedDB, 꺼낼 수 없음)로 요청마다 서명 — 처음 쓰는 기기는 PC 에서 허용해야 한다.
      길 ① 바로 연결: PC 의 Cloudflare 무료 터널(주소는 eye-relay 가지 tun.bin, 암호화)로 바로 묻고 답을 흘려 받는다.
      길 ② GitHub: 터널이 안 될 때 — 요청을 eye-relay 가지 req/ 에 올리고 res/ 에서 답을 받는다(느림).
@@ -460,7 +461,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-14c";
+  const APPVER = "2026-12-14d";
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -1782,7 +1783,8 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     return (d.toDateString() === n.toDateString() ? "" : (d.getMonth() + 1) + "/" + d.getDate() + " ") + p(d.getHours()) + ":" + p(d.getMinutes()); };
   function pvOpen(it) {
     pvGen++;
-    Object.assign(PV, { sid: it.sid, name: it.name || it.sid.slice(0, 8), start: null, end: null, top: false, held: it.held || "",
+    Object.assign(PV, { sid: it.sid, name: it.name || it.sid.slice(0, 8), start: null, end: null, top: false,
+      held: it.held === undefined ? "?" : (it.held || ""),              // 12-14d: 모름(「🖥 PC 기록」) = PC 첫 답까지 「확인 중」
       status: it.status || "", who: "", phone: it.phone || "", busy: false, sends: {}, seen: new Set() });
     $("pcvT").textContent = PV.name; $("pcvMore").hidden = true; $("pcvPend").textContent = "";
     $("pcvL").innerHTML = '<div class="memn" style="justify-content:center">불러오는 중…</div>';
@@ -1800,9 +1802,13 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     try {
       const r = (await call("pcv", { sid: PV.sid, n: 40 }, null, { ms: 20000, limit: 90000 })).o;
       if (gen !== pvGen) return;
-      if (!r.ok) { $("pcvL").innerHTML = '<div class="memn">' + esc(r.error || "기록을 받지 못했어요") + "</div>"; return; }
+      if (!r.ok) { $("pcvL").innerHTML = '<div class="memn">' + esc(r.error || "기록을 받지 못했어요") + "</div>"; if (PV.held === "?") { PV.held = ""; renderPvHead(); } return; }
       pvApply(r, true);
-    } catch (e) { if (gen === pvGen) $("pcvL").innerHTML = '<div class="memn">PC에 연결되지 않았어요(' + esc(errName(e)) + ")</div>"; }
+    } catch (e) {
+      if (gen !== pvGen) return;
+      $("pcvL").innerHTML = '<div class="memn">PC에 연결되지 않았어요(' + esc(errName(e)) + ")</div>";
+      if (PV.held === "?") { PV.held = ""; renderPvHead(); }
+    }
   }
   function pvNear() { const b = $("pcvb"); return b.scrollHeight - b.scrollTop - b.clientHeight < 160; }
   function pvEnd() { const b = $("pcvb"); b.scrollTop = b.scrollHeight; }
@@ -1858,14 +1864,15 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     if (r.more) setTimeout(pvPoll, 50);
   }
   function renderPvHead() {
-    const st = PV.held === "pc" ? "PC에 열려 있음 · " + (PST[PV.status] || PV.status || "-") : PV.held === "phone" ? "📱 폰에서 시킨 일이 도는 중" :
+    const st = PV.held === "?" ? "PC에 열려 있는지 확인하는 중…" :
+      PV.held === "pc" ? "PC에 열려 있음 · " + (PST[PV.status] || PV.status || "-") : PV.held === "phone" ? "📱 폰에서 시킨 일이 도는 중" :
       PV.held === "other" ? "다른 프로그램이 쓰는 중" : "PC에서 닫힘";
     $("pcvS").textContent = st + (mode === "direct" ? " · 실시간" : " · GitHub 길 — ⟳로 새로 보기");
     $("pcvS").className = (PV.status === "busy" || PV.held === "phone") ? "busy" : "";
     const can = PV.held === "pc";
     $("pcvTa").disabled = !can;
-    $("pcvTa").placeholder = can ? "이 PC 세션에 보낼 말" : PV.held === "phone" ? "폰에서 시킨 일이 끝나면 보낼 수 있어요" :
-      "PC에 열려 있지 않아 보낼 수 없어요 — PC에서 그 세션을 열어 두면 돼요";
+    $("pcvTa").placeholder = can ? "이 PC 세션에 보낼 말" : PV.held === "?" ? "PC에 열려 있는지 확인하는 중…" :
+      PV.held === "phone" ? "폰에서 시킨 일이 끝나면 보낼 수 있어요" : "PC에 열려 있지 않아 보낼 수 없어요 — PC에서 그 세션을 열어 두면 돼요";
     $("pcvSend").disabled = !can || !$("pcvTa").value.trim();
     $("pcvNote").textContent = can ? (ctlDev ? "보낸 말은 그 세션에 「다른 세션이 보낸 말」로 들어가요 · 허락이 필요한 일은 PC 앞에서 눌러야 해요" :
       "보내기는 PC 제어를 허용한 기기에서만 돼요 — PC 앞에서 Claude에게 「클로드눈 제어 허용 " + (dev ? dev.code : "") + "」") : "";
