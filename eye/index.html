@@ -17,6 +17,8 @@
      답 아래 「PC의 Claude Code」.
      12-13e(화면만): 새 화면 저절로 받기 — 올린 페이지의 판이 다르면 쉬는 중엔 저절로 새로 고침, 아니면 위에 「새 화면이 나왔어요」 단추.
      설정 → 정보에 「🔄 새로 고침」 단추(홈 화면 앱은 주소창·메뉴가 없고 당겨서 새로 고침도 막혀 있음).
+     12-14a(화면만): PC 에서 방금 「제어 허용」한 것을 화면을 다시 열지 않아도 안다 — 「🖥 PC 제어」·「PC에서 하기」·보내기에서
+     허용 전으로 알고 있으면 PC 에 한 번 더 물어보고, 설정을 열 때와 5분마다 hello 할 때도 허용 상태를 새로 받는다.
      허용한 기기만: 기기 열쇠(ECDSA, IndexedDB, 꺼낼 수 없음)로 요청마다 서명 — 처음 쓰는 기기는 PC 에서 허용해야 한다.
      길 ① 바로 연결: PC 의 Cloudflare 무료 터널(주소는 eye-relay 가지 tun.bin, 암호화)로 바로 묻고 답을 흘려 받는다.
      길 ② GitHub: 터널이 안 될 때 — 요청을 eye-relay 가지 req/ 에 올리고 res/ 에서 답을 받는다(느림).
@@ -412,7 +414,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-13e";
+  const APPVER = "2026-12-14a";
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -699,8 +701,9 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     if (mode !== "direct") tryDirect().then(a => { if (a) { toast("PC 바로 연결됨"); if (cur && !cur.incog) syncConv(); } });
     else if (Date.now() - lastHello > 5 * 60000) {
       lastHello = Date.now();
-      tun("hello", helloArgs(), null, 7000).then(r => { if (!(r.o && r.o.ok)) throw new Error("거절"); })
-        .catch(e => { setMode("github"); lastTunErr = "5분마다 hello 실패: " + errName(e); connect(); });
+      tun("hello", helloArgs(), null, 7000).then(r => { if (!(r.o && r.o.ok)) throw new Error("거절"); return r.o; })
+        .then(o => { try { onHello(o); } catch (e) {} },          // 12-14a: 허용·PC 제어 같은 상태도 새로 받는다(전엔 연결만 확인)
+              e => { setMode("github"); lastTunErr = "5분마다 hello 실패: " + errName(e); connect(); });
     }
   }, 45000);
 
@@ -936,16 +939,44 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     $("tWeb").hidden = on; $("pDeep").hidden = on; $("pWeb").hidden = on;
     renderChip();
   }
-  $("tCtl").onclick = () => {
+  // 12-14a: PC 에서 방금 「제어 허용」했을 수 있다 — 허용 전으로 알고 있으면 PC 에 한 번 더 물어본다(전엔 화면을 다시 열어야 알았다)
+  let ctlChecking = null, ctlTap = false;
+  function ctlRecheck(quiet) {
+    if (ctlAvail && ctlDev) return Promise.resolve(true);
+    if (!ctlChecking) ctlChecking = (async () => {
+      if (!quiet) toast("PC에 허용됐는지 확인하는 중…", 4000);
+      let done = false;
+      if (mode === "direct" && TUN) {
+        try {
+          const a = (await tun("hello", helloArgs(), null, 7000)).o;
+          if (a && a.ok) { lastHello = Date.now(); onHello(a); done = true; }
+        } catch (e) {}
+      }
+      if (!done) await connect();
+      return ctlAvail && ctlDev;
+    })().finally(() => { ctlChecking = null; });
+    return ctlChecking;
+  }
+  $("tCtl").onclick = async () => {
+    if (ctlTap) return;                              // 확인하는 중에 또 누름 — 두 번 켜고 끄지 않게
     if (busy) { toast("답이 끝난 뒤에 바꿀 수 있어요"); return; }
     if (!cur) newConv(false);
     if (cur.incog) { toast("시크릿 대화에서는 PC 제어를 쓸 수 없어요"); return; }
-    if (!cur.ctlOn && !ctlDev) { toast(ctlHow(), 9000); return; }
+    if (!cur.ctlOn && !ctlDev) {
+      const c = cur;
+      let ok = false;
+      ctlTap = true;
+      try { ok = await ctlRecheck(); } finally { ctlTap = false; }
+      if (!ok) { toast(ctlHow(), 9000); return; }
+      if (cur !== c || busy || cur.ctlOn) return;    // 확인하는 사이 대화를 바꿨거나 이미 켜졌으면 그만
+    }
     cur.ctlOn = !cur.ctlOn; setTitle(); saveCur();
     toast(cur.ctlOn ? "🖥 PC 제어 켬 — 이 대화에서 시키는 일은 PC의 Claude Code가 직접 해요. 허락이 필요하면 카드가 떠요" : "PC 제어 끔 — 다시 묻기만 해요", 5500);
   };
-  function toCtl(q) {                                // 읽기 대화의 「🖥 PC에서 하기」 단추
+  async function toCtl(q) {                          // 읽기 대화의 「🖥 PC에서 하기」 단추
     if (busy) { toast("답이 끝난 뒤에 눌러 주세요"); return; }
+    if (!ctlAvail || !ctlDev) await ctlRecheck();
+    if (busy) return;
     if (!ctlAvail) { toast("PC 중계가 PC 제어를 못 하는 판이에요(PC 중계를 새로 띄워야 해요)", 5000); return; }
     if (!ctlDev) { toast(ctlHow(), 9000); return; }
     if (!cur || cur.incog) { toast("시크릿 대화에서는 PC 제어를 쓸 수 없어요"); return; }
@@ -1379,6 +1410,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     if (!cur) newConv(false);
     const ctl = !!cur.ctlOn;                         // PC 제어: 허용된 기기·바로 연결·시크릿 아닌 대화에서만
     if (ctl) {
+      if (!ctlAvail || !ctlDev) await ctlRecheck();
       let why = !ctlAvail ? "PC 중계가 PC 제어를 못 하는 판이에요(PC 중계를 새로 띄워야 해요)" : !ctlDev ? ctlHow() :
         cur.incog ? "시크릿 대화에서는 PC 제어를 쓸 수 없어요" : "";
       if (!why && mode !== "direct") {
@@ -1771,9 +1803,13 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     $("acct").value = opts.account; $("speak").value = opts.speak; $("rate").value = opts.rate; $("rateV").textContent = (+opts.rate).toFixed(2) + "배";
     $("autoL").checked = !!opts.autoListen; $("camStart").checked = !!opts.camStart; $("theme").value = opts.theme;
     $("pcOn").checked = !!opts.pc; $("pcOn").disabled = !pcAvail;
-    $("ctlManual").checked = !!opts.ctlManual; $("ctlManual").disabled = !ctlAvail;
-    $("ctlInfo").textContent = !ctlAvail ? "이 PC 중계는 PC 제어를 못 해요(옛 판이거나 PC 설정 폴더가 없음)" :
-      ctlDev ? "이 기기는 PC 제어가 허용됐어요 — 대화 아래 「🖥 PC 제어」를 켜면 PC의 Claude Code(VS Code 창과 같은 설정·Opus 5.5)가 직접 일해요" : ctlHow();
+    const ctlInfo = () => {
+      $("ctlManual").disabled = !ctlAvail;
+      $("ctlInfo").textContent = !ctlAvail ? "이 PC 중계는 PC 제어를 못 해요(옛 판이거나 PC 설정 폴더가 없음)" :
+        ctlDev ? "이 기기는 PC 제어가 허용됐어요 — 대화 아래 「🖥 PC 제어」를 켜면 PC의 Claude Code(VS Code 창과 같은 설정·Opus 5.5)가 직접 일해요" : ctlHow();
+    };
+    $("ctlManual").checked = !!opts.ctlManual; ctlInfo();
+    if (ctlAvail && !ctlDev) ctlRecheck(true).then(ctlInfo);   // 12-14a: PC 에서 방금 허용했을 수 있으니 조용히 새로 받아 고쳐 씀
     $("devInfo").textContent = "이 기기 코드 " + (dev ? dev.code : "-") + " · " +
       (devState === "ok" ? "PC가 허용한 기기" : devState === "pending" ? "허용 기다리는 중" : "확인 전") +
       (pcAvail ? "" : " · PC 기록을 쓸 수 없는 중계(옛 판이거나 메모리 없음)");
