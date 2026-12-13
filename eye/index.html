@@ -926,7 +926,8 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     $("tCtl").hidden = !ctlAvail; $("tCtl").classList.toggle("on", on);
     $("ctlTag").hidden = !on;
     $("ta").placeholder = on ? "PC에 시킬 일(PC의 Claude Code가 직접 해요)" : "Claude에게 묻기";
-    $("tDeep").hidden = on;
+    $("tDeep").hidden = on;                          // 리서치·웹 검색 단추는 PC 제어에 쓰이지 않음(PC 의 Claude Code 는 제 웹 도구를 씀)
+    $("tWeb").hidden = on; $("pDeep").hidden = on; $("pWeb").hidden = on;
     renderChip();
   }
   $("tCtl").onclick = () => {
