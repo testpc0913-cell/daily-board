@@ -13,6 +13,8 @@
      시크릿 대화는 안 씀). 「PC 세션」에서 세션을 고르면 그 세션의 기록을 바탕으로 이어서 묻는다.
      12-13c PC 제어: 대화에서 「🖥 PC 제어」를 켜면 시킨 일을 PC 의 Claude Code(VS Code 창과 같은 설정)가 직접 한다. PC 가 허락·고르기를
      물으면 카드로 떠서 여기서 답한다. PC 에서 「제어 허용」한 기기만, 바로 연결에서만, 시크릿 대화는 안 됨.
+     12-13d(화면만): PC 제어 대화의 모델 칩이 실제로 일하는 모델(Opus 5.5 / Fable 5.2)을 보임, 허락 카드 「허락이 필요한 경로」,
+     답 아래 「PC의 Claude Code」.
      허용한 기기만: 기기 열쇠(ECDSA, IndexedDB, 꺼낼 수 없음)로 요청마다 서명 — 처음 쓰는 기기는 PC 에서 허용해야 한다.
      길 ① 바로 연결: PC 의 Cloudflare 무료 터널(주소는 eye-relay 가지 tun.bin, 암호화)로 바로 묻고 답을 흘려 받는다.
      길 ② GitHub: 터널이 안 될 때 — 요청을 eye-relay 가지 req/ 에 올리고 res/ 에서 답을 받는다(느림).
@@ -404,7 +406,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-13c";
+  const APPVER = "2026-12-13d";
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -925,6 +927,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     $("ctlTag").hidden = !on;
     $("ta").placeholder = on ? "PC에 시킬 일(PC의 Claude Code가 직접 해요)" : "Claude에게 묻기";
     $("tDeep").hidden = on;
+    renderChip();
   }
   $("tCtl").onclick = () => {
     if (busy) { toast("답이 끝난 뒤에 바꿀 수 있어요"); return; }
@@ -1037,7 +1040,8 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
       ac.appendChild(btn("다시", () => retry(m)));
       if (navigator.share) ac.appendChild(btn("공유", () => navigator.share({ text: m.text || "" }).catch(() => {})));
       const meta = document.createElement("span"); meta.className = "meta";
-      meta.textContent = [m.secs ? m.secs + "초" : "", m.account && m.account !== "-" ? "계정 " + m.account : ""].filter(Boolean).join(" · ");
+      meta.textContent = [m.secs ? m.secs + "초" : "", m.account === "PC 창" ? "PC의 Claude Code" :     // PC 제어 답(계정 = PC 창과 같음)
+        m.account && m.account !== "-" ? "계정 " + m.account : ""].filter(Boolean).join(" · ");
       ac.appendChild(meta);
     }
   }
@@ -1151,8 +1155,10 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   }
   function permEl(c, live, m) {
     const d = document.createElement("div"); d.className = "card permc";
+    const why = String(c.why || "").replace(/(^|· )막힌 곳: /, "$1허락이 필요한 경로: ");   // 중계 12-13c 는 blocked_path 를 「막힌 곳」으로 보냄
     d.innerHTML = '<div class="ph">🖥 PC가 허락을 구해요</div><div class="pt">' + esc(c.title) + "</div>" +
-      (c.detail ? '<pre class="pd">' + esc(c.detail) + "</pre>" : "") + (c.why ? '<div class="memn" style="margin-top:6px">까닭: ' + esc(c.why) + "</div>" : "");
+      (c.detail ? '<pre class="pd">' + esc(c.detail) + "</pre>" : "") +
+      (why ? '<div class="memn" style="margin-top:6px">' + (why.startsWith("허락이 필요한 경로: ") ? "" : "까닭: ") + esc(why) + "</div>" : "");
     const row = document.createElement("div"); row.className = "row"; d.appendChild(row);
     const b1 = btn("허용", () => permSend(c, m, { allow: true }, [b1, b2]), "main");
     const b2 = btn("거절", () => permSend(c, m, { allow: false }, [b1, b2]));
@@ -1680,7 +1686,12 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 
   // ---------- 모델·추가·설정 ----------
   function renderChip() {
-    $("chipT").textContent = LABEL[opts.model] + (opts.model !== "fable" && opts.think ? " · " + (THINK.find(t => t[0] === opts.think) || ["", ""])[1] : "") + (opts.web ? "" : " · 웹 끔");
+    const tl = opts.think ? " · " + (THINK.find(t => t[0] === opts.think) || ["", ""])[1] : "";
+    if (cur && cur.ctlOn) {                          // PC 제어 대화: 일은 Opus 5.5(칩이 Fable이면 Fable 5.2 high, 생각 깊이는 Opus를 고른 때만) — 중계와 같게
+      $("chipT").textContent = opts.model === "fable" ? LABEL.fable : LABEL.opus + (opts.model === "opus" ? tl : "");
+      return;
+    }
+    $("chipT").textContent = LABEL[opts.model] + (opts.model !== "fable" ? tl : "") + (opts.web ? "" : " · 웹 끔");
   }
   function renderModels() {
     const box = $("models"); box.textContent = "";
@@ -1697,8 +1708,9 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
       b.onclick = () => { opts.think = v; saveOpts(); renderModels(); renderChip(); prewarm(); };
       seg.appendChild(b);
     }
-    $("thinkNote").textContent = opts.model === "fable" ? "Fable 5.2는 늘 「깊게(high)」로 생각해요." :
-      "기본: " + (opts.model === "sonnet" || opts.model === "haiku" ? "빠르게(답이 1~2초)" : "깊게") + ". 깊을수록 똑똑하지만 느려요.";
+    $("thinkNote").textContent = (cur && cur.ctlOn ? "🖥 PC 제어 대화는 Opus 5.5가 해요(Fable을 고르면 Fable 5.2, 생각 깊이는 Opus를 고른 때만 따라요). " : "") +
+      (opts.model === "fable" ? "Fable 5.2는 늘 「깊게(high)」로 생각해요." :
+      "기본: " + (opts.model === "sonnet" || opts.model === "haiku" ? "빠르게(답이 1~2초)" : "깊게") + ". 깊을수록 똑똑하지만 느려요.");
     $("mWeb").checked = !!opts.web;
   }
   $("mWeb").onchange = () => { opts.web = $("mWeb").checked; saveOpts(); renderChip(); renderToggles(); prewarm(); };
