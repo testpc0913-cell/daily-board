@@ -23,6 +23,8 @@
      「🖥 PC 세션」에서 세션을 고르면 그 세션의 대화(사람 말·Claude 글·도구 한 줄)를 실시간으로 따라 보여 준다(바로 연결 2.5초마다,
      「이전 대화 더 보기」). PC 에 열린 세션에는 여기서 말을 보낼 수 있다(PC 제어 허용 기기 — 그 세션에 「다른 세션이 보낸 말」로
      들어감, 허락은 PC 에서). 폰에서 시킨 PC 일(📱)도 목록에 나오고, PC 제어 대화에는 「🖥 PC 기록」 단추.
+     12-14c 원상회복(사용자 정정 「별도세션을 만드는걸 원한게 아닌데 … 기존세션의 대화창을 pc 와 폰에서 동기화하려고 한거야」):
+     목록의 📱 별도 세션 항목을 없앴다(중계 12-14b). PC 세션에 묶인 대화의 「🖥 PC 제어」는 그 기존 세션 창으로 전해진다.
      허용한 기기만: 기기 열쇠(ECDSA, IndexedDB, 꺼낼 수 없음)로 요청마다 서명 — 처음 쓰는 기기는 PC 에서 허용해야 한다.
      길 ① 바로 연결: PC 의 Cloudflare 무료 터널(주소는 eye-relay 가지 tun.bin, 암호화)로 바로 묻고 답을 흘려 받는다.
      길 ② GitHub: 터널이 안 될 때 — 요청을 eye-relay 가지 req/ 에 올리고 res/ 에서 답을 받는다(느림).
@@ -395,7 +397,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 </section>
 <section class="sheet" id="sPcs">
   <div class="grab"></div><h3>PC 세션</h3>
-  <p style="font-size:12px;color:var(--mut);margin:0 2px 10px">지금 PC(VS Code)에서 도는 Claude 세션과, 폰에서 시킨 PC 일(📱)이에요. 고르면 그 대화를 실시간으로 보여 줘요 — PC에 열린 세션에는 거기서 말을 보낼 수 있고(PC 제어 허용 기기), 「이 기록으로 새 대화에서 묻기」도 있어요.</p>
+  <p style="font-size:12px;color:var(--mut);margin:0 2px 10px">지금 PC(VS Code)에서 도는 Claude 세션이에요. 고르면 그 세션의 대화창을 실시간으로 보여 줘요 — 거기서 보낸 말은 그 세션 창으로 들어가요(PC 제어 허용 기기). 「이 기록으로 새 대화에서 묻기」도 있어요.</p>
   <div id="pcsList"><div class="memn">불러오는 중…</div></div>
 </section>
 <section class="sheet" id="sSet">
@@ -458,7 +460,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-14b";
+  const APPVER = "2026-12-14c";
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -1756,7 +1758,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     try {
       const r = (await call("pcs", {}, null, { ms: 15000, limit: 60000 })).o;
       if (!r.ok) { box.innerHTML = '<div class="memn">' + esc(r.error || "목록을 받지 못했어요") + "</div>"; return; }
-      const its = r.items || []; pcsN = its.filter(x => !x.phone || x.held === "pc").length; renderPcBits();
+      const its = r.items || []; pcsN = its.filter(x => x.held === undefined || x.held === "pc" || x.held === "phone").length; renderPcBits();
       if (!its.length) { box.innerHTML = '<div class="memn">지금 PC에서 도는 세션이 없어요</div>'; return; }
       box.textContent = "";
       for (const it of its) {
@@ -1863,12 +1865,12 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     const can = PV.held === "pc";
     $("pcvTa").disabled = !can;
     $("pcvTa").placeholder = can ? "이 PC 세션에 보낼 말" : PV.held === "phone" ? "폰에서 시킨 일이 끝나면 보낼 수 있어요" :
-      PV.phone ? "PC에서 닫혀 있어요 — 「📱 이 폰 대화 열기」에서 이어 시켜요" : "PC에 열려 있지 않아 보낼 수 없어요";
+      "PC에 열려 있지 않아 보낼 수 없어요 — PC에서 그 세션을 열어 두면 돼요";
     $("pcvSend").disabled = !can || !$("pcvTa").value.trim();
     $("pcvNote").textContent = can ? (ctlDev ? "보낸 말은 그 세션에 「다른 세션이 보낸 말」로 들어가요 · 허락이 필요한 일은 PC 앞에서 눌러야 해요" :
       "보내기는 PC 제어를 허용한 기기에서만 돼요 — PC 앞에서 Claude에게 「클로드눈 제어 허용 " + (dev ? dev.code : "") + "」") : "";
     $("pcvPhone").hidden = !PV.phone;
-    $("pcvAsk").hidden = !!PV.phone && PV.held !== "pc";       // 폰 세션은 그 폰 대화에서 이어 가는 게 맞다
+    $("pcvAsk").hidden = false;                                 // 12-14c: 📱 별도 세션 항목이 없어져 늘 보임
   }
   const SEND_ST = { sending: "보내는 중…", sent: "PC 세션에 전했어요 — 받기를 기다리는 중", seen: "PC 세션이 받았어요 — 차례를 기다리는 중" };
   function renderPvPend() {
@@ -1947,7 +1949,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   }
   $("pcvAsk").onclick = () => { const s = { sid: PV.sid, name: PV.name }; pvClose(); newConv(false, s); };
   $("pcvPhone").onclick = () => { const cid = PV.phone; pvClose(); closeSheets(); openConv(cid); };
-  $("tPcv").onclick = () => { if (cur && cur.ctlSid) pvOpen({ sid: cur.ctlSid, name: cur.ctlName || ("📱 " + (cur.title || "")), phone: cur.id }); };
+  $("tPcv").onclick = () => { if (cur && cur.ctlSid) pvOpen({ sid: cur.ctlSid, name: cur.ctlName || cur.title || "PC 기록", phone: cur.id }); };
 
   // ---------- 모델·추가·설정 ----------
   function renderChip() {
