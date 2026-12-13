@@ -612,13 +612,13 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     pc: pcFor(cur) ? 1 : undefined, pcs: cur && cur.pcs ? cur.pcs.sid : undefined, dn: devName || undefined });
   function onHello(a) {
     relayVer = a.ver || "";
+    $("about").textContent = "화면 " + APPVER + " · PC 중계 " + (relayVer || "옛 판") + " · " + (mode === "direct" ? "바로 연결" : "GitHub 길") +
+      " · 계정 " + (a.account || "-") + "번" + (dev ? " · 기기 " + dev.code : "");
     if (a.dev && a.dev !== "ok") { devBlocked(a); return; }
     devOk(a);
     if (typeof a.mem_on === "boolean") memOn = a.mem_on;
     pcAvail = !!a.pc; pcsN = a.pcs_n || 0; renderPcBits();
     if (!relayVer) toast("PC 중계가 옛 판이에요 — 새 기능이 안 될 수 있어요(PC 중계를 다시 시작해야 함)", 6000);
-    $("about").textContent = "화면 " + APPVER + " · PC 중계 " + (relayVer || "옛 판") + " · " + (mode === "direct" ? "바로 연결" : "GitHub 길") +
-      " · 계정 " + (a.account || "-") + "번" + (dev ? " · 기기 " + dev.code : "");
   }
   // 허용 안 된 기기: 가림막을 띄우고, 허용될 때까지 10초마다 다시 확인한다
   let gateI = 0;
