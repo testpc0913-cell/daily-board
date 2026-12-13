@@ -15,6 +15,8 @@
      물으면 카드로 떠서 여기서 답한다. PC 에서 「제어 허용」한 기기만, 바로 연결에서만, 시크릿 대화는 안 됨.
      12-13d(화면만): PC 제어 대화의 모델 칩이 실제로 일하는 모델(Opus 5.5 / Fable 5.2)을 보임, 허락 카드 「허락이 필요한 경로」,
      답 아래 「PC의 Claude Code」.
+     12-13e(화면만): 새 화면 저절로 받기 — 올린 페이지의 판이 다르면 쉬는 중엔 저절로 새로 고침, 아니면 위에 「새 화면이 나왔어요」 단추.
+     설정 → 정보에 「🔄 새로 고침」 단추(홈 화면 앱은 주소창·메뉴가 없고 당겨서 새로 고침도 막혀 있음).
      허용한 기기만: 기기 열쇠(ECDSA, IndexedDB, 꺼낼 수 없음)로 요청마다 서명 — 처음 쓰는 기기는 PC 에서 허용해야 한다.
      길 ① 바로 연결: PC 의 Cloudflare 무료 터널(주소는 eye-relay 가지 tun.bin, 암호화)로 바로 묻고 답을 흘려 받는다.
      길 ② GitHub: 터널이 안 될 때 — 요청을 eye-relay 가지 req/ 에 올리고 res/ 에서 답을 받는다(느림).
@@ -216,6 +218,8 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 120px);transform:translateX(-50%);background:var(--fg);
   color:var(--bg);padding:9px 14px;border-radius:12px;font-size:14px;max-width:88vw;z-index:40;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:.95}
+#upd{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 62px);transform:translateX(-50%);z-index:41;max-width:92vw;
+  border:0;border-radius:999px;padding:9px 16px;background:var(--acc);color:#fff;font:600 14px/1.3 inherit;box-shadow:0 4px 14px #0003}
 #boot{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:50;text-align:center;padding:24px;color:var(--mut)}
 /* PC 세션·기기 허용(12-13) */
 #dPcs{margin:2px 10px 4px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 12px;font-size:14px;
@@ -387,7 +391,9 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   <div class="sw"><div>테마</div><select id="theme"><option value="auto">시스템 따라</option><option value="light">밝게</option><option value="dark">어둡게</option></select></div>
   <h4>정보</h4>
   <p id="about" style="font-size:12px;color:var(--mut);margin:0"></p>
+  <div style="margin-top:8px"><button class="pbtn" id="bReload">🔄 새로 고침(새 화면 받기)</button></div>
 </section>
+<button id="upd" hidden></button>
 <div id="pv" hidden><div class="h"><button class="ib" id="pvX">✕</button><b id="pvT"></b><button class="pbtn" id="pvDl">받기</button></div><div id="pvb"></div></div>
 <div id="toast"></div>
 <div id="gate" hidden>
@@ -406,7 +412,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-13d";
+  const APPVER = "2026-12-13e";
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -1804,8 +1810,30 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     const dark = opts.theme === "dark" || (opts.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
     document.querySelector('meta[name="theme-color"]').content = dark ? "#262624" : "#F9F8F6";
   }
+  // ---------- 새 화면 받기(12-13e): 올린 페이지의 판이 지금 화면과 다르면 — 쉬는 중이면 저절로 새로 고침, 아니면 위에 단추 ----------
+  // 홈 화면 앱(standalone)은 주소창·크롬 메뉴가 없고, 아래로 당겨 새로 고침도 막혀 있어(overscroll-behavior) 사용자가 새로 고칠 길이 없었다
+  let updAt = 0;
+  const reloadNow = () => { try { location.replace(location.pathname + "?v=" + Date.now()); } catch (e) { location.reload(); } };  // ?v= = 캐시 말고 새로 받기
+  async function checkUpdate() {
+    if (Date.now() - updAt < 5 * 60000) return;
+    updAt = Date.now();
+    let v = "";
+    try {
+      const r = await fetch(location.pathname + "?u=" + Date.now(), { cache: "no-store" });
+      if (r.ok) v = ((await r.text()).match(/APPVER\s*=\s*"([^"]+)"/) || [])[1] || "";
+    } catch (e) {}
+    if (!v || v === APPVER) { if (v) $("upd").hidden = true; return; }
+    const idle = !busy && !listening && !voiceMode && !editTarget && !pend.length && $("cam").hidden &&
+      !$("ta").value.trim() && !$("scrim").classList.contains("on");
+    if (idle && ls.get("eye2-upd") !== v) { ls.set("eye2-upd", v); reloadNow(); return; }   // 같은 판으로 저절로는 한 번만(되풀이 막기)
+    $("upd").textContent = "🔄 새 화면(" + v + ")이 나왔어요 — 눌러서 새로 고침";
+    $("upd").hidden = false;
+  }
+  $("upd").onclick = reloadNow;
+  $("bReload").onclick = reloadNow;
   document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState !== "visible" || !CFG) return;
+    checkUpdate();
     if (!$("cam").hidden && (!track || track.readyState === "ended")) await openCam();
     if (Date.now() - lastHello > 8 * 60000 || mode !== "direct") await connect();
     if (!busy && cur && !cur.incog && cur.messages.some(m => m.pending)) syncConv();
@@ -1848,6 +1876,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     renderAll();
     if (opts.camStart) openCam();
     $("about").textContent = "화면 " + APPVER;
+    setTimeout(checkUpdate, 1500);
     const ok = await connect();
     if (!ok) { toast("PC가 응답하지 않아요 — PC가 켜져 있는지 확인해 주세요(물어보면 PC가 켜질 때까지 기다려요)", 6000); return; }
     refreshList();
