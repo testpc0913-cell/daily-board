@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>자료</title>
+<style>body{font:16px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;margin:0;padding:28px 20px;color:#333;background:#f7f4ee}</style>
+</head><body><p id="ldr">여는 중…</p>
+<script>
+/* 일정판(daily-board)과 같은 열쇠(링크 #k= 또는 이 기기에 남은 열쇠)로 data.bin(AES-GCM)을 풀어 그대로 보여 준다. */
+(async () => {
+  const msg = t => { const m = document.getElementById("ldr"); if (m) m.textContent = t; };
+  const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+  const KEYNAME = "daily-board-key";
+  let k = "", stored = false;
+  const hm = location.hash.match(/k=([A-Za-z0-9_-]{43})/);
+  if (hm) k = hm[1];
+  try {
+    if (k) { localStorage.setItem(KEYNAME, k); stored = localStorage.getItem(KEYNAME) === k; }
+    else k = localStorage.getItem(KEYNAME) || "";
+  } catch (e) {}
+  if (!k) { msg("열쇠가 없어 열 수 없습니다. 카톡으로 받은 「자료 열기」 버튼으로 열어 주세요."); return; }
+  if (!(window.crypto && crypto.subtle)) { msg("이 브라우저에서는 열 수 없습니다(암호 기능 없음). 크롬이나 사파리로 열어 주세요."); return; }
+  try {
+    const key = await crypto.subtle.importKey("raw", b64u(k), { name: "AES-GCM" }, false, ["decrypt"]);
+    const r = await fetch("data.bin?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("내려받기 " + r.status);
+    const buf = new Uint8Array(await r.arrayBuffer());
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.subarray(0, 12) }, key, buf.subarray(12));
+    const html = new TextDecoder().decode(pt);
+    if (hm && stored) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
+    document.open(); document.write(html); document.close();
+  } catch (e) {
+    msg("열지 못했습니다 — 링크의 열쇠가 맞지 않거나 내려받기에 실패했습니다(" + ((e && e.message) || e) + "). 카톡 「자료 열기」 버튼으로 다시 열어 주세요.");
+  }
+})();
+</script>
+</body></html>
