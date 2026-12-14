@@ -26,6 +26,11 @@
      12-14c 원상회복(사용자 정정 「별도세션을 만드는걸 원한게 아닌데 … 기존세션의 대화창을 pc 와 폰에서 동기화하려고 한거야」):
      목록의 📱 별도 세션 항목을 없앴다(중계 12-14b). PC 세션에 묶인 대화의 「🖥 PC 제어」는 그 기존 세션 창으로 전해진다.
      12-14d: 「🖥 PC 기록」으로 연 보기는 PC 의 첫 답이 오기 전 「확인 중…」(전에는 잠깐 「PC에서 닫힘 · 열려 있지 않아」로 보였다).
+     12-14e PC 파일 받기(사용자 「이 창 뿐만 아니고 모든 세션에서 pdf, 이미지등 모든 파일을 직접 받게해줘. 카톡으로 전달하지 말고」):
+     PC 세션이 답에 [[보내기|경로]] 를 쓰면 보기 창의 그 글 아래 받기 카드, 폰이 안 보고 있어도 서랍 「📥 PC에서 온 파일」(새 파일이면
+     위에 알림 띠 — 바로 연결이면 20초마다 확인). PDF 는 「미리보기」로 쪽 그림을 본다(PC 가 그려 줌, 눌러서 크게).
+     보기 창 첨부(사용자 13:05 「이미지를 첨부하고 싶은데 , 이미지를 불러오는 기능이 없는거 같아. 고치자」): 보낼 말 칸 왼쪽 ＋ →
+     앨범·사진 찍기·파일. 올린 첨부는 PC 의 _세션첨부\날짜\ 에 베껴 그 경로를 말 앞에 적어 전한다(그 세션이 Read 로 봄).
      허용한 기기만: 기기 열쇠(ECDSA, IndexedDB, 꺼낼 수 없음)로 요청마다 서명 — 처음 쓰는 기기는 PC 에서 허용해야 한다.
      길 ① 바로 연결: PC 의 Cloudflare 무료 터널(주소는 eye-relay 가지 tun.bin, 암호화)로 바로 묻고 답을 흘려 받는다.
      길 ② GitHub: 터널이 안 될 때 — 요청을 eye-relay 가지 req/ 에 올리고 res/ 에서 답을 받는다(느림).
@@ -217,13 +222,35 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 .plus button{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:14px 6px;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:6px}
 .plus button span{font-size:24px}
 .plus button.on{border-color:var(--acc);color:var(--acc)}
-#pv{position:fixed;inset:0;background:var(--bg);z-index:30;display:flex;flex-direction:column}
+#pv{position:fixed;inset:0;background:var(--bg);z-index:35;display:flex;flex-direction:column}
 #pv .h{display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top,0px) + 6px) 8px 6px;border-bottom:1px solid var(--line)}
 #pv .h b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pvb{flex:1;overflow:auto;padding:12px}
 #pvb iframe{width:100%;height:100%;border:0;background:#fff;border-radius:8px}
 #pvb img{max-width:100%;display:block;margin:0 auto}
 #pvb pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
+/* PC 파일 받기(12-14e): PDF 쪽 그림 · 받는 함 */
+#pvb.pdf{padding:8px 0;background:var(--code)}
+#pvb .pg{margin:0 auto 10px;max-width:100%;position:relative;background:#fff;box-shadow:0 1px 4px #0002}
+#pvb .pg img{width:100%;height:auto}
+#pvb .pg .no{position:absolute;right:6px;bottom:4px;font-size:11px;background:#0008;color:#fff;border-radius:8px;padding:0 6px}
+#pvb .pg .ld{position:absolute;inset:0;display:grid;place-items:center;color:#888;font-size:13px}
+#pvb.pdf.zoom .pg{width:220%;max-width:none}
+#dBox{margin:0 10px 4px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 12px;font-size:14px;
+  text-align:left;display:flex;align-items:center;gap:8px}
+#dBox small{margin-left:auto;color:var(--mut);font-size:12px}
+#dBox.new small{color:#fff;background:var(--acc);border-radius:10px;padding:0 7px}
+#boxn{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 62px);transform:translateX(-50%);z-index:41;max-width:92vw;
+  border:0;border-radius:999px;padding:9px 16px;background:#1f7a6b;color:#fff;font-size:14px;font-weight:600;line-height:1.3;box-shadow:0 4px 14px #0003;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#boxn.low{top:calc(env(safe-area-inset-top,0px) + 108px)}
+body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-index:38}  /* PC 보기 창(30) 위에서도 받는 함·미리보기가 보이게 */
+#bMenu{position:relative}
+#bMenu.boxnew::after{content:"";position:absolute;top:7px;right:6px;width:9px;height:9px;border-radius:50%;background:#1f7a6b;box-shadow:0 0 0 2px var(--bg)}
+.boxi{margin-bottom:10px}
+.boxi .bm{font-size:12px;color:var(--mut);margin:0 2px 3px}
+.boxi .bm b{color:var(--fg);font-weight:600}
+.msg.a .cards:empty{display:none}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 120px);transform:translateX(-50%);background:var(--fg);
   color:var(--bg);padding:9px 14px;border-radius:12px;font-size:14px;max-width:88vw;z-index:40;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:.95}
@@ -294,6 +321,16 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 #pcvSend{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:18px;font-weight:700}
 #pcvSend:disabled{opacity:.35}
 #pcvF .acts2{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+#pcvAdd{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:none;color:var(--fg);font-size:26px;line-height:1;font-weight:300}
+#pcvAdd:disabled{opacity:.35}
+#pcvAdd.on{background:var(--line)}
+#pcvChips{display:flex;gap:6px;overflow-x:auto;padding:0 2px 6px}
+#pcvChips:empty{display:none}
+#pcvPick{display:flex;gap:6px;margin:0 0 6px;flex-wrap:wrap}
+#pcvPick button{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:7px 12px;font-size:14px}
+.pvatt{display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap;margin-bottom:4px}
+.pvatt img{width:72px;height:72px;object-fit:cover;border-radius:10px;opacity:.85}
+.pvatt span{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:10px;padding:3px 8px}
 </style>
 </head>
 <body>
@@ -372,6 +409,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 <nav id="drawer">
   <div class="top"><button class="main" id="dNew">＋ 새 대화</button><button id="dIncog">🕶 시크릿 대화</button></div>
   <button id="dPcs" class="pcOnly">🖥 PC 세션 보기·묻기<small id="dPcsN"></small></button>
+  <button id="dBox" hidden>📥 PC에서 온 파일<small id="dBoxN"></small></button>
   <input id="q" type="search" placeholder="대화 찾기" autocomplete="off">
   <div id="list"></div>
   <div class="bot"><button id="dSet">⚙ 설정</button><span id="conn">연결 확인 중…</span></div>
@@ -400,6 +438,11 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   <div class="grab"></div><h3>PC 세션</h3>
   <p style="font-size:12px;color:var(--mut);margin:0 2px 10px">지금 PC(VS Code)에서 도는 Claude 세션이에요. 고르면 그 세션의 대화창을 실시간으로 보여 줘요 — 거기서 보낸 말은 그 세션 창으로 들어가요(PC 제어 허용 기기). 「이 기록으로 새 대화에서 묻기」도 있어요.</p>
   <div id="pcsList"><div class="memn">불러오는 중…</div></div>
+</section>
+<section class="sheet" id="sBox">
+  <div class="grab"></div><h3>📥 PC에서 온 파일</h3>
+  <p style="font-size:12px;color:var(--mut);margin:0 2px 10px">PC의 Claude 세션이 폰으로 보낸 파일이에요(최근 30일). PDF는 「미리보기」로 쪽마다 보고, 「받기」로 폰에 저장해요.</p>
+  <div id="boxList"><div class="memn">불러오는 중…</div></div>
 </section>
 <section class="sheet" id="sSet">
   <div class="grab"></div><h3>설정</h3>
@@ -433,6 +476,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   <div style="margin-top:8px"><button class="pbtn" id="bReload">🔄 새로 고침(새 화면 받기)</button></div>
 </section>
 <button id="upd" hidden></button>
+<button id="boxn" hidden></button>
 <div id="pv" hidden><div class="h"><button class="ib" id="pvX">✕</button><b id="pvT"></b><button class="pbtn" id="pvDl">받기</button></div><div id="pvb"></div></div>
 <div id="pcv" hidden>
   <div class="h"><button class="ib" id="pcvX" aria-label="닫기">✕</button><div class="tt"><b id="pcvT"></b><small id="pcvS"></small></div>
@@ -440,7 +484,9 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   <div id="pcvb"><button class="pbtn" id="pcvMore" hidden>이전 대화 더 보기</button><div id="pcvL"></div><div id="pcvPend"></div></div>
   <div id="pcvF">
     <div id="pcvNote"></div>
-    <div class="row"><textarea id="pcvTa" rows="1" placeholder="이 PC 세션에 보낼 말"></textarea><button id="pcvSend" aria-label="보내기" disabled>↑</button></div>
+    <div id="pcvPick" hidden><button data-in="inImg">🖼️ 앨범</button><button data-in="inCam">📷 사진 찍기</button><button data-in="inFile">📎 파일</button></div>
+    <div id="pcvChips"></div>
+    <div class="row"><button id="pcvAdd" aria-label="사진·파일 첨부" disabled>＋</button><textarea id="pcvTa" rows="1" placeholder="이 PC 세션에 보낼 말"></textarea><button id="pcvSend" aria-label="보내기" disabled>↑</button></div>
     <div class="acts2"><button class="tog" id="pcvAsk">🗨 이 기록으로 새 대화에서 묻기</button><button class="tog" id="pcvPhone" hidden>📱 이 폰 대화 열기</button></div>
   </div>
 </div>
@@ -461,7 +507,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-14d";
+  const APPVER = "2026-12-14e";
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -703,6 +749,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     if (typeof a.mem_on === "boolean") memOn = a.mem_on;
     pcAvail = !!a.pc; pcsN = a.pcs_n || 0; renderPcBits();
     ctlAvail = !!a.ctl; ctlDev = !!a.ctl_dev; renderCtl();
+    boxNote(a);                                      // 12-14e: PC 받는 함(새 파일 알림)
     if (!relayVer) toast("PC 중계가 옛 판이에요 — 새 기능이 안 될 수 있어요(PC 중계를 다시 시작해야 함)", 6000);
   }
   // 허용 안 된 기기: 가림막을 띄우고, 허용될 때까지 10초마다 다시 확인한다
@@ -914,35 +961,59 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
       return b ? new Uint8Array(await b.arrayBuffer()) : null;
     } catch (e) { return null; }
   }
-  async function upload(bytes, it) {
+  async function upload(bytes, it, pv) {            // pv: PC 보기 창의 첨부(12-14e — 대화 데우기 없이, 진행은 보기 창 칩에)
     const PART = 2 * 1048576, parts = Math.max(1, Math.ceil(bytes.length / PART));
     for (let i = 0; i < parts; i++) {
-      const r = (await call("up", { fid: it.fid, name: it.name, mime: it.mime, part: i, parts, warm: i === 0 ? 1 : undefined, model: opts.model, account: opts.account, pc: pcFor(cur) ? 1 : undefined },
-        bytes.subarray(i * PART, (i + 1) * PART), { ms: 90000, limit: 120000 })).o;
+      const o = pv ? { fid: it.fid, name: it.name, mime: it.mime, part: i, parts } :
+        { fid: it.fid, name: it.name, mime: it.mime, part: i, parts, warm: i === 0 ? 1 : undefined, model: opts.model, account: opts.account, pc: pcFor(cur) ? 1 : undefined };
+      const r = (await call("up", o, bytes.subarray(i * PART, (i + 1) * PART), { ms: 90000, limit: 120000 })).o;
       if (!r.ok) throw new Error(r.error || "올리기 실패");
-      it.pct = Math.round((i + 1) / parts * 100); renderChips();
+      it.pct = Math.round((i + 1) / parts * 100); if (pv) renderPvChips(); else renderChips();
     }
   }
-  function addFiles(list) {
+  function addFiles(list, pv) {                      // pv: PC 보기 창에 붙임(12-14e)
     for (const f of list) {
       const it = { lid: newId(), fid: "f" + newId(), name: f.name || "사진.jpg", size: f.size, mime: f.type || "", kind: kindOf(f.name, f.type), pct: 0, st: "up" };
-      pend.push(it); renderChips();
-      it.p = (async () => {
-        let bytes = null;
-        if (it.kind === "image") {
-          const d = await downscale(f);
-          if (d) { bytes = d; it.name = String(it.name).replace(/\.[a-z0-9]+$/i, "") + ".jpg"; it.mime = "image/jpeg"; }
-        }
-        if (!bytes) bytes = new Uint8Array(await f.arrayBuffer());
-        if (bytes.length > 30 * 1048576) throw new Error("30MB 넘는 파일은 보낼 수 없어요");
-        it.size = bytes.length;
-        if (it.kind === "image") it.url = URL.createObjectURL(new Blob([bytes], { type: it.mime || "image/jpeg" }));
-        renderChips();
-        await upload(bytes, it);
-        it.st = "done"; renderChips();
-      })().catch(e => { it.st = "err"; it.err = errName(e); renderChips(); toast("「" + it.name + "」 올리기 실패: " + it.err); });
+      const draw = pv ? renderPvChips : renderChips;
+      (pv ? pvPend : pend).push(it); draw();
+      it.p = prepUp(f, it, !!pv, draw);
     }
   }
+  function prepUp(f, it, pv, draw) {                 // 사진은 줄여서(긴 변 2000·JPEG) 올린다 — 늘 끝나는 약속(실패는 it.st = "err")
+    return (async () => {
+      let bytes = null;
+      if (it.kind === "image") {
+        const d = await downscale(f);
+        if (d) { bytes = d; it.name = String(it.name).replace(/\.[a-z0-9]+$/i, "") + ".jpg"; it.mime = "image/jpeg"; }
+      }
+      if (!bytes) bytes = new Uint8Array(await f.arrayBuffer());
+      if (bytes.length > 30 * 1048576) throw new Error("30MB 넘는 파일은 보낼 수 없어요");
+      it.size = bytes.length;
+      if (it.kind === "image") it.url = URL.createObjectURL(new Blob([bytes], { type: it.mime || "image/jpeg" }));
+      draw();
+      await upload(bytes, it, pv);
+      it.st = "done"; draw();
+    })().catch(e => { it.st = "err"; it.err = errName(e); draw(); toast("「" + it.name + "」 올리기 실패: " + it.err); });
+  }
+  // PC 보기 창 첨부 칩(12-14e)
+  let pvPend = [];
+  function renderPvChips() {
+    const c = $("pcvChips"); c.textContent = "";
+    for (const it of pvPend) {
+      const d = document.createElement("div"); d.className = "ach" + (it.st === "err" ? " err" : "");
+      d.innerHTML = (it.url ? '<img src="' + it.url + '" alt="">' : fico(it.name)) + '<span class="nm">' + esc(it.name) + "<br><small>" +
+        (it.st === "err" ? "실패" : it.st === "up" ? (it.pct ? it.pct + "%" : "올리는 중") : fmtSize(it.size)) + "</small></span>";
+      if (it.st === "up") { const g = document.createElement("div"); g.className = "pg"; g.style.width = (it.pct || 4) + "%"; d.appendChild(g); }
+      const x = document.createElement("button"); x.className = "x"; x.textContent = "✕";
+      x.onclick = () => { pvPend = pvPend.filter(p => p !== it); if (it.url) URL.revokeObjectURL(it.url); renderPvChips(); };
+      d.appendChild(x); c.appendChild(d);
+    }
+    pvSendState();
+  }
+  function pvSendState() {
+    $("pcvSend").disabled = PV.held !== "pc" || (!$("pcvTa").value.trim() && !pvPend.some(it => it.st !== "err"));
+  }
+  function pvPendClear() { for (const it of pvPend) if (it.url) URL.revokeObjectURL(it.url); pvPend = []; renderPvChips(); $("pcvPick").hidden = true; $("pcvAdd").classList.remove("on"); }
   function renderChips() {
     const c = $("chips"); c.textContent = "";
     if (editTarget) {
@@ -961,7 +1032,12 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     }
     setSendBtn();
   }
-  ["inCam", "inImg", "inFile"].forEach(id => { $(id).onchange = e => { const fs = [...e.target.files]; e.target.value = ""; closeSheets(); if (fs.length) addFiles(fs); }; });
+  ["inCam", "inImg", "inFile"].forEach(id => { $(id).onchange = e => {
+    const fs = [...e.target.files]; e.target.value = ""; closeSheets();
+    const pv = !$("pcv").hidden;                     // 12-14e: PC 보기 창이 열려 있으면 그 창의 보낼 말에 붙인다
+    if (pv) { $("pcvPick").hidden = true; $("pcvAdd").classList.remove("on"); }
+    if (fs.length) addFiles(fs, pv);
+  }; });
   $("ta").addEventListener("paste", e => { const fs = [...((e.clipboardData && e.clipboardData.files) || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
 
   // ---------- 대화(화면) ----------
@@ -1364,8 +1440,10 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
       try { return await fetchFile(cid, c.fid, c.name, c.mime, p => { b.textContent = p + "%"; }); }
       finally { b.disabled = false; b.textContent = old; }
     };
-    if (PREV.test(extOf(c.name))) r.appendChild(btn("미리보기", async e => { try { preview(c, await get(e.target)); } catch (x) { toast("받지 못했어요: " + errName(x)); } }, "main"));
-    r.appendChild(btn("받기", async e => { try { saveBlob(await get(e.target), c.name); } catch (x) { toast("받지 못했어요: " + errName(x)); } }, PREV.test(extOf(c.name)) ? "" : "main"));
+    const isPdf = extOf(c.name) === "pdf" || c.mime === "application/pdf", canPv = isPdf || PREV.test(extOf(c.name));
+    if (isPdf) r.appendChild(btn("미리보기", () => previewPdf(Object.assign({}, c, { cid })), "main"));   // 12-14e: PC 가 쪽마다 그림으로 그려 줌
+    else if (canPv) r.appendChild(btn("미리보기", async e => { try { preview(c, await get(e.target)); } catch (x) { toast("받지 못했어요: " + errName(x)); } }, "main"));
+    r.appendChild(btn("받기", async e => { try { saveBlob(await get(e.target), c.name); } catch (x) { toast("받지 못했어요: " + errName(x)); } }, canPv ? "" : "main"));
     if (navigator.canShare) r.appendChild(btn("공유", async e => {
       try { const b = await get(e.target); const f = new File([b], c.name, { type: c.mime || b.type });
         if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: c.name }); else toast("이 파일은 공유할 수 없어요"); }
@@ -1373,9 +1451,16 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     }));
     d.appendChild(r); return d;
   }
-  let pvBlob = null, pvName = "";
+  let pvBlob = null, pvName = "", pvCard = null, pfGen = 0, pvObs = null;   // pfGen = 미리보기 세대(PC 보기 창의 pvGen 과 다름)
+  function pvReset() {                               // 미리보기 창 비우기 — 받던 PDF 쪽도 멈춘다(세대 번호)
+    pfGen++; if (pvObs) { pvObs.disconnect(); pvObs = null; }
+    const box = $("pvb");
+    box.querySelectorAll("img").forEach(im => { if (im.src.startsWith("blob:")) URL.revokeObjectURL(im.src); });
+    box.textContent = ""; box.style.padding = ""; box.classList.remove("pdf", "zoom"); box.onclick = null;
+    pvBlob = null; pvCard = null; pvName = "";
+  }
   async function preview(c, b) {
-    pvBlob = b; pvName = c.name; $("pvT").textContent = c.name; const box = $("pvb"); box.textContent = "";
+    pvReset(); pvBlob = b; pvName = c.name; $("pvT").textContent = c.name; const box = $("pvb");
     const e = extOf(c.name);
     if (/^(png|jpe?g|webp|gif)$/.test(e)) { const im = document.createElement("img"); im.src = URL.createObjectURL(b); box.appendChild(im); }
     else {
@@ -1394,13 +1479,100 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     }
     $("pv").hidden = false;
   }
-  $("pvX").onclick = () => { $("pv").hidden = true; $("pvb").textContent = ""; $("pvb").style.padding = ""; };
-  $("pvDl").onclick = () => { if (pvBlob) saveBlob(pvBlob, pvName); };
+  // PDF 미리보기(12-14e): 폰 크롬은 PDF 를 화면 안에 못 띄워서, PC 가 쪽마다 그림(JPEG)으로 그려 준다(op pdfpg).
+  // 보이는 쪽(앞뒤 800px)만 두 개씩 차례로 받고, 그림을 누르면 크게(가로로 밀어 봄)·다시 누르면 원래대로. 「받기」는 PDF 그대로.
+  async function previewPdf(c) {
+    pvReset(); const gen = pfGen; pvCard = c; pvName = c.name;
+    const box = $("pvb"); box.classList.add("pdf");
+    $("pvT").textContent = c.name;
+    box.innerHTML = '<div class="memn" style="justify-content:center;padding:24px 12px">PC가 첫 쪽을 그리는 중…</div>';
+    $("pv").hidden = false;
+    const page = async pg => {
+      const r = await call("pdfpg", { cid: c.cid || (cur && cur.id), fid: c.fid, pg }, null, { ms: 60000, limit: 120000 });
+      if (!r.o || !r.o.ok) throw new Error((r.o && r.o.error) || "그리지 못했어요");
+      if (!r.blob || !r.blob.length) throw new Error("그림이 비어 있어요");
+      return r;
+    };
+    let first;
+    try { first = await page(0); }
+    catch (e) {
+      if (gen === pfGen) box.innerHTML = '<div class="memn" style="justify-content:center;padding:24px 12px">' + esc(errName(e)) +
+        " — 위 「받기」로 PDF를 받아 열 수 있어요</div>";
+      return;
+    }
+    if (gen !== pfGen) return;
+    const n = Math.max(1, first.o.pages || 1);
+    $("pvT").textContent = c.name + " · " + n + "쪽";
+    const ratio = first.o.w && first.o.h ? first.o.h / first.o.w : 1.4142;
+    box.textContent = "";
+    const figs = [], want = new Set(), got = new Set(), going = new Set(), bad = new Set();
+    for (let i = 0; i < n; i++) {
+      const f = document.createElement("div"); f.className = "pg"; f.dataset.pg = i;
+      f.style.aspectRatio = "1 / " + ratio.toFixed(4);           // 받기 전 자리(크기는 첫 쪽 기준)
+      f.innerHTML = '<span class="ld">' + (i + 1) + "쪽</span>";
+      box.appendChild(f); figs.push(f);
+    }
+    let workers = 0;
+    const put = (i, r) => {
+      const f = figs[i], im = document.createElement("img"); im.alt = (i + 1) + "쪽";
+      im.src = URL.createObjectURL(new Blob([r.blob.slice()], { type: "image/jpeg" }));
+      const no = document.createElement("span"); no.className = "no"; no.textContent = (i + 1) + " / " + n;
+      f.textContent = ""; f.style.aspectRatio = ""; f.appendChild(im); f.appendChild(no);
+    };
+    const pump = () => {
+      while (workers < 2 && gen === pfGen) {
+        let i = -1;
+        for (const x of want) if (!got.has(x) && !going.has(x) && !bad.has(x) && (i < 0 || x < i)) i = x;
+        if (i < 0) return;
+        going.add(i); workers++;
+        const pick = i;
+        (async () => {
+          try {
+            const r = pick === 0 && first ? first : await page(pick);
+            if (pick === 0) first = null;                // 첫 쪽 그림은 한 번만 쓴다
+            if (gen !== pfGen) return;
+            put(pick, r); got.add(pick);
+          } catch (e) {
+            if (gen !== pfGen) return;
+            bad.add(pick); figs[pick].innerHTML = '<span class="ld">' + (pick + 1) + "쪽: " + esc(errName(e)) + " — 눌러서 다시</span>";
+          } finally { going.delete(pick); workers--; if (gen === pfGen) pump(); }
+        })();
+      }
+    };
+    box.onclick = ev => {                                // 실패한 쪽 = 다시 받기 · 그림 = 크게/원래대로
+      const f = ev.target.closest && ev.target.closest(".pg"); if (!f || gen !== pfGen) return;
+      const i = +f.dataset.pg;
+      if (bad.has(i)) { bad.delete(i); f.innerHTML = '<span class="ld">' + (i + 1) + "쪽 다시 그리는 중…</span>"; want.add(i); pump(); return; }
+      if (!got.has(i)) return;
+      const fy = box.scrollHeight ? box.scrollTop / box.scrollHeight : 0, fx = box.clientWidth ? (ev.clientX - box.getBoundingClientRect().left) / box.clientWidth : 0.5;
+      box.classList.toggle("zoom");
+      box.scrollTop = fy * box.scrollHeight;
+      box.scrollLeft = box.classList.contains("zoom") ? Math.max(0, fx * box.scrollWidth - box.clientWidth / 2) : 0;
+    };
+    if ("IntersectionObserver" in window) {
+      pvObs = new IntersectionObserver(es => {
+        for (const e of es) { const i = +e.target.dataset.pg; if (e.isIntersecting) want.add(i); else want.delete(i); }
+        pump();
+      }, { root: box, rootMargin: "800px 0px" });
+      figs.forEach(f => pvObs.observe(f));
+    } else { for (let i = 0; i < n; i++) want.add(i); }
+    want.add(0); pump();
+  }
+  $("pvX").onclick = () => { $("pv").hidden = true; pvReset(); };
+  $("pvDl").onclick = async () => {
+    if (pvBlob) { saveBlob(pvBlob, pvName); return; }
+    if (!pvCard) return;
+    const b = $("pvDl"), c = pvCard, gen = pfGen, old = b.textContent; b.disabled = true;
+    try { const blob = await fetchFile(c.cid || (cur && cur.id), c.fid, c.name, c.mime, p => { b.textContent = p + "%"; });
+      if (gen === pfGen) pvBlob = blob; saveBlob(blob, c.name); }
+    catch (x) { toast("받지 못했어요: " + errName(x)); }
+    finally { b.disabled = false; b.textContent = old; }
+  };
   async function viewImage(f) {
     const src = thumbSrc(f);
-    pvBlob = null; pvName = f.name || "사진.jpg"; $("pvT").textContent = f.cam ? "카메라 화면" : (f.name || "사진");
-    const box = $("pvb"); box.textContent = ""; const im = document.createElement("img"); im.src = src; box.appendChild(im); $("pv").hidden = false;
-    if (f.fid && cur) { try { const b = await fetchFile(cur.id, f.fid, f.name, "image/jpeg"); pvBlob = b; im.src = URL.createObjectURL(b); } catch (e) {} }
+    pvReset(); const gen = pfGen; pvName = f.name || "사진.jpg"; $("pvT").textContent = f.cam ? "카메라 화면" : (f.name || "사진");
+    const box = $("pvb"); const im = document.createElement("img"); im.src = src; box.appendChild(im); $("pv").hidden = false;
+    if (f.fid && cur) { try { const b = await fetchFile(cur.id, f.fid, f.name, "image/jpeg"); if (gen !== pfGen) return; pvBlob = b; im.src = URL.createObjectURL(b); } catch (e) {} }
   }
 
   // ---------- 묻기 ----------
@@ -1676,7 +1848,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
 
   // ---------- 서랍(대화 목록) ----------
   function openDrawer() { $("drawer").classList.add("on"); $("scrim").classList.add("on"); refreshList(); }
-  function closeSheets() { ["drawer", "sModel", "sPlus", "sSet", "sPcs"].forEach(id => $(id).classList.remove("on")); $("scrim").classList.remove("on"); }
+  function closeSheets() { ["drawer", "sModel", "sPlus", "sSet", "sPcs", "sBox"].forEach(id => $(id).classList.remove("on")); $("scrim").classList.remove("on"); document.body.classList.remove("boxtop"); }
   function openSheet(id) { closeSheets(); $(id).classList.add("on"); $("scrim").classList.add("on"); }
   $("scrim").onclick = closeSheets;
   $("bMenu").onclick = openDrawer;
@@ -1775,6 +1947,90 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   }
   $("dPcs").onclick = openPcs;
 
+  // ---------- PC 파일 받는 함(12-14e): PC 의 어느 세션이든 답 글 줄 맨 앞 [[보내기|경로]] 로 보낸 파일이 여기 모인다 ----------
+  // 서랍 「📥 PC에서 온 파일」(PC 제어 허용 기기만). PC 보기 창에서 그 자리 카드로 본 파일(quiet)은 알림 없이 목록에만.
+  // 새 파일: 위에 띠(25초) + 짧은 떨림 + 메뉴 단추 점 + 서랍 「새」 표시 — 받는 함을 열면 「본 시각」을 적어 둔다(이 폰에).
+  const BOXV = "2026-12-14e", K_BOXSEEN = "eye2-boxseen";
+  let boxT = 0, boxFlagT = 0, boxHideT = 0, boxPolling = false, boxLast = null;
+  const boxOk = () => !!(ctlAvail && ctlDev && relayVer >= BOXV);
+  const boxSeen = () => +(ls.get(K_BOXSEEN) || 0);
+  function boxShow(x, buzz) {
+    const e = $("boxn");
+    e.textContent = "📥 PC에서 파일이 왔어요 — 「" + (x.name || "파일") + "」" + (x.who ? " · " + x.who : "") + " (눌러서 보기)";
+    e.classList.toggle("low", !$("upd").hidden);
+    e.hidden = false; clearTimeout(boxHideT); boxHideT = setTimeout(() => { e.hidden = true; }, 25000);
+    if (buzz) { try { if (navigator.vibrate) navigator.vibrate(120); } catch (z) {} }
+  }
+  function boxMark(unseen) {
+    $("dBox").classList.toggle("new", !!unseen); $("bMenu").classList.toggle("boxnew", !!unseen);
+    if (!unseen) { $("boxn").hidden = true; clearTimeout(boxHideT); }
+  }
+  function boxCount(n) { $("dBoxN").textContent = n ? n + "개" : ""; }
+  function boxNote(a) {                              // hello 에 실려 온 받는 함 상태(box_t = 알림 띄울 마지막 파일 시각)
+    const ok = boxOk();
+    $("dBox").hidden = !ok;
+    if (!ok) { boxMark(false); return; }
+    boxCount(a.box_n || 0);
+    const t = +a.box_t || 0;
+    if (t > boxT) boxT = t;
+    const unseen = t > boxSeen(); boxMark(unseen);
+    if (unseen && t > boxFlagT) { boxFlagT = t; boxLast = { name: a.box_last, who: a.box_who }; boxShow(boxLast, true); }
+  }
+  async function boxPoll() {                         // 20초마다(바로 연결·화면 보일 때만): 새로 온 것만(since)
+    if (boxPolling || !boxOk() || mode !== "direct" || document.visibilityState !== "visible") return;
+    boxPolling = true;
+    try {
+      const r = (await call("box", { since: boxT }, null, { ms: 15000 })).o;
+      if (!r || !r.ok) return;
+      boxCount(r.box_n || 0);
+      const its = r.items || [];
+      for (const it of its) if (+it.t > boxT) boxT = +it.t;
+      const seen = boxSeen(), nq = its.filter(it => !it.quiet && +it.t > seen);
+      boxMark((+r.box_t || 0) > seen);
+      if (nq.length && +nq[0].t > boxFlagT) { boxFlagT = +nq[0].t; boxLast = { name: nq[0].name, who: nq[0].who }; boxShow(boxLast, true); }
+      if (its.length && $("sBox").classList.contains("on")) openBox(true);
+    } catch (e) {} finally { boxPolling = false; }
+  }
+  setInterval(boxPoll, 20000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !boxOk()) return;
+    if (boxLast && boxFlagT > boxSeen()) boxShow(boxLast, false);   // 못 본 새 파일 — 앱으로 돌아오면 띠를 다시
+    setTimeout(boxPoll, 1200);
+  });
+  function boxRender(r) {
+    const box = $("boxList"), its = r.items || [];
+    boxCount(r.box_n || 0);
+    for (const it of its) if (+it.t > boxT) boxT = +it.t;
+    const top = Math.max(boxSeen(), +r.box_t || 0, its.length ? +its[0].t || 0 : 0);
+    ls.set(K_BOXSEEN, String(top)); boxFlagT = Math.max(boxFlagT, top); boxMark(false);
+    if (!its.length) { box.innerHTML = '<div class="memn">아직 PC에서 온 파일이 없어요 — PC의 Claude 에게 「폰으로 보내 줘」라고 하면 여기로 와요</div>'; return; }
+    box.textContent = "";
+    for (const it of its) {
+      const d = document.createElement("div"); d.className = "boxi";
+      const m = document.createElement("div"); m.className = "bm";
+      const w = hmOf(+it.t || 0);
+      m.innerHTML = (it.who ? "<b>" + esc(it.who) + "</b> · " : "") + esc(w.includes("/") ? w : "오늘 " + w);
+      const c = fileEl(it, null), row = c.querySelector(".row");
+      if (row) row.appendChild(btn("지우기", async e => {
+        if (!confirm("「" + (it.name || "파일") + "」을(를) 받는 함에서 지울까요?\n(PC에 있는 원래 파일은 그대로예요)")) return;
+        e.target.disabled = true;
+        try { const r2 = (await call("box", { act: "del", fid: it.fid }, null, { ms: 15000, limit: 60000 })).o; if (r2 && r2.ok) boxRender(r2); else toast((r2 && r2.error) || "지우지 못했어요"); }
+        catch (x) { toast("지우지 못했어요: " + errName(x)); e.target.disabled = false; }
+      }));
+      d.appendChild(m); d.appendChild(c); box.appendChild(d);
+    }
+  }
+  async function openBox(keep) {
+    if (keep !== true) { openSheet("sBox"); document.body.classList.add("boxtop"); $("boxList").innerHTML = '<div class="memn">불러오는 중…</div>'; }
+    try {
+      const r = (await call("box", {}, null, { ms: 15000, limit: 60000 })).o;
+      if (!r || !r.ok) { $("boxList").innerHTML = '<div class="memn">' + esc((r && r.error) || "목록을 받지 못했어요") + "</div>"; return; }
+      boxRender(r);
+    } catch (e) { if (keep !== true) $("boxList").innerHTML = '<div class="memn">PC에 연결되지 않았어요(' + esc(errName(e)) + ")</div>"; }
+  }
+  $("dBox").onclick = () => openBox();
+  $("boxn").onclick = () => { $("boxn").hidden = true; openBox(); };
+
   // ---------- PC 대화 보기(12-14b): PC 세션 기록을 따라 보여 주고, PC 에 열린 세션에 말을 보낸다 ----------
   // 중계 pcv: 처음 끝에서 40개 → 그 뒤로는 새 줄만(after) · 더 보기는 앞으로(before). pcsend: 전달기가 그 세션에 SendMessage 로 전함.
   const PV = { sid: "", name: "", start: null, end: null, top: false, held: "", status: "", who: "", phone: "", busy: false, sends: {}, seen: new Set() };
@@ -1786,12 +2042,12 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     Object.assign(PV, { sid: it.sid, name: it.name || it.sid.slice(0, 8), start: null, end: null, top: false,
       held: it.held === undefined ? "?" : (it.held || ""),              // 12-14d: 모름(「🖥 PC 기록」) = PC 첫 답까지 「확인 중」
       status: it.status || "", who: "", phone: it.phone || "", busy: false, sends: {}, seen: new Set() });
-    $("pcvT").textContent = PV.name; $("pcvMore").hidden = true; $("pcvPend").textContent = "";
+    $("pcvT").textContent = PV.name; $("pcvMore").hidden = true; $("pcvPend").textContent = ""; pvPendClear();
     $("pcvL").innerHTML = '<div class="memn" style="justify-content:center">불러오는 중…</div>';
     closeSheets(); $("pcv").hidden = false; renderPvHead();
     pvFirst();
   }
-  function pvClose() { pvGen++; PV.sid = ""; $("pcv").hidden = true; $("pcvL").textContent = ""; $("pcvPend").textContent = ""; }
+  function pvClose() { pvGen++; PV.sid = ""; $("pcv").hidden = true; $("pcvL").textContent = ""; $("pcvPend").textContent = ""; pvPendClear(); }
   $("pcvX").onclick = pvClose;
   $("pcvb").addEventListener("click", e => {
     const b = e.target.closest("button[data-cp]");
@@ -1812,17 +2068,28 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   }
   function pvNear() { const b = $("pcvb"); return b.scrollHeight - b.scrollTop - b.clientHeight < 160; }
   function pvEnd() { const b = $("pcvb"); b.scrollTop = b.scrollHeight; }
-  function pvItemEl(it) {
+  function pvItemEl(it, att) {
     if (it.k === "u") {
       const d = document.createElement("div"); d.className = "msg u";
       const s = document.createElement("div"); s.className = "pvsrc";
       s.textContent = (it.src === "phone" ? "📱 폰에서" : it.src === "peer" ? "↪ 다른 세션 「" + (it.who || "-") + "」" : "🖥 PC에서") + (it.t ? " · " + hmOf(it.t) : "");
+      d.appendChild(s);
+      if (att && att.some(f => f.url)) {             // 12-14e: 방금 이 폰에서 보낸 사진(보낸 말 거품이 기록 줄로 바뀔 때 그대로 보여 줌)
+        const a = document.createElement("div"); a.className = "pvatt";
+        for (const f of att) if (f.url) { const im = document.createElement("img"); im.src = f.url; im.alt = f.name || ""; a.appendChild(im); }
+        d.appendChild(a);
+      }
       const b = document.createElement("div"); b.className = "bub"; b.textContent = it.x || "";
-      d.appendChild(s); d.appendChild(b); return d;
+      d.appendChild(b); return d;
     }
     if (it.k === "a") {
       const d = document.createElement("div"); d.className = "msg a";
-      d.innerHTML = '<div class="who"><i></i>Claude' + (it.t ? " · " + esc(hmOf(it.t)) : "") + '</div><div class="body">' + md(it.x || "") + "</div>";
+      d.innerHTML = '<div class="who"><i></i>Claude' + (it.t ? " · " + esc(hmOf(it.t)) : "") + "</div>" + (it.x ? '<div class="body">' + md(it.x) + "</div>" : "");
+      if ((it.f || []).length) {                     // 12-14e: 답 글 줄 맨 앞 [[보내기|경로]] → 받기 카드(PC 받는 함 파일)
+        const cs = document.createElement("div"); cs.className = "cards";
+        for (const c of it.f) { const e = cardEl(c, false, null); if (e) cs.appendChild(e); }
+        d.appendChild(cs);
+      }
       return d;
     }
     if (it.k === "tools") {
@@ -1840,10 +2107,11 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     d.firstChild.textContent = "🔧 도구 " + d._n + "번" + (last ? " — " + last : "") + (d._n > d._rows ? " (줄은 " + d._rows + "개만)" : "");
   }
   function pvAppend(it) {
-    if (it.tok) { PV.seen.add(it.tok); delete PV.sends[it.tok]; }
+    let att = null;
+    if (it.tok) { att = (PV.sends[it.tok] || {}).f || null; PV.seen.add(it.tok); delete PV.sends[it.tok]; }
     const box = $("pcvL"), lastEl = box.lastElementChild;
     if (it.k === "tools" && lastEl && lastEl.classList.contains("pvtools")) { pvToolsAdd(lastEl, it, true); return; }
-    const el = pvItemEl(it); if (el) box.appendChild(el);
+    const el = pvItemEl(it, att); if (el) box.appendChild(el);
   }
   function pvApply(r, reset) {
     const near = pvNear();
@@ -1856,7 +2124,7 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     for (const s of r.sends || []) {                // PC 가 아는 「보낸 말」 상태(이 기기가 보낸 것·화면을 다시 연 뒤에도)
       if (PV.seen.has(s.tok)) continue;
       if (s.st === "seen" && now - s.t > 600) continue;
-      PV.sends[s.tok] = Object.assign(PV.sends[s.tok] || { x: s.x, t: s.t }, { st: s.st, err: s.err || "" });
+      PV.sends[s.tok] = Object.assign(PV.sends[s.tok] || { x: s.x, t: s.t, fn: s.fn || [] }, { st: s.st, err: s.err || "" });
     }
     $("pcvMore").hidden = PV.top || PV.start == null;
     renderPvHead(); renderPvPend();
@@ -1873,7 +2141,9 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     $("pcvTa").disabled = !can;
     $("pcvTa").placeholder = can ? "이 PC 세션에 보낼 말" : PV.held === "?" ? "PC에 열려 있는지 확인하는 중…" :
       PV.held === "phone" ? "폰에서 시킨 일이 끝나면 보낼 수 있어요" : "PC에 열려 있지 않아 보낼 수 없어요 — PC에서 그 세션을 열어 두면 돼요";
-    $("pcvSend").disabled = !can || !$("pcvTa").value.trim();
+    $("pcvAdd").disabled = !can;                     // 12-14e: 사진·파일 첨부
+    if (!can) { $("pcvPick").hidden = true; $("pcvAdd").classList.remove("on"); }
+    pvSendState();
     $("pcvNote").textContent = can ? (ctlDev ? "보낸 말은 그 세션에 「다른 세션이 보낸 말」로 들어가요 · 허락이 필요한 일은 PC 앞에서 눌러야 해요" :
       "보내기는 PC 제어를 허용한 기기에서만 돼요 — PC 앞에서 Claude에게 「클로드눈 제어 허용 " + (dev ? dev.code : "") + "」") : "";
     $("pcvPhone").hidden = !PV.phone;
@@ -1884,13 +2154,23 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     const box = $("pcvPend"); box.textContent = "";
     for (const [tok, s] of Object.entries(PV.sends)) {
       const d = document.createElement("div"); d.className = "msg u pvpend";
-      const b = document.createElement("div"); b.className = "bub"; b.textContent = s.x || ""; d.appendChild(b);
+      const fl = s.f && s.f.length ? s.f : (s.fn || []).map(n => ({ name: n }));     // 12-14e: 함께 보낸 첨부
+      if (fl.length) {
+        const a = document.createElement("div"); a.className = "pvatt";
+        for (const f of fl) {
+          if (f.url) { const im = document.createElement("img"); im.src = f.url; im.alt = f.name || ""; a.appendChild(im); }
+          else { const sp = document.createElement("span"); sp.textContent = "📎 " + (f.name || "첨부"); a.appendChild(sp); }
+        }
+        d.appendChild(a);
+      }
+      if (s.x || !fl.length) { const b = document.createElement("div"); b.className = "bub"; b.textContent = s.x || ""; d.appendChild(b); }
       const st = document.createElement("div"); st.className = "st" + (s.st === "fail" ? " bad" : "");
       st.innerHTML = s.st === "fail" ? esc("못 보냈어요 — " + (s.err || "")) : '<span class="sp"></span>' + esc(SEND_ST[s.st] || s.st);
       d.appendChild(st);
       if (s.st === "fail") {
         const row = document.createElement("div"); row.className = "row";
-        const a = document.createElement("button"); a.className = "pbtn"; a.textContent = "다시 보내기"; a.onclick = () => pvSendNow(s.x, tok);
+        const a = document.createElement("button"); a.className = "pbtn"; a.textContent = "다시 보내기";
+        a.onclick = () => { if (!(s.f && s.f.length) && (s.fn || []).length) { toast("첨부는 다시 골라서 보내 주세요(＋)", 5000); return; } pvSendNow(s.x, tok, s.f); };
         const x = document.createElement("button"); x.className = "pbtn"; x.textContent = "지우기"; x.onclick = () => { delete PV.sends[tok]; renderPvPend(); };
         row.appendChild(a); row.appendChild(x); d.appendChild(row);
       }
@@ -1930,23 +2210,41 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
     finally { btn.disabled = false; btn.textContent = "이전 대화 더 보기"; btn.hidden = PV.top; }
   };
   function pvSize() { const t = $("pcvTa"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, innerHeight * 0.3) + "px"; }
-  $("pcvTa").addEventListener("input", () => { pvSize(); $("pcvSend").disabled = PV.held !== "pc" || !$("pcvTa").value.trim(); });
+  $("pcvTa").addEventListener("input", () => { pvSize(); pvSendState(); });
   $("pcvTa").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("pcvSend").click(); } });
+  $("pcvAdd").onclick = () => {                      // 12-14e: ＋ → 앨범·사진 찍기·파일
+    if (PV.held !== "pc") return;
+    const on = $("pcvPick").hidden; $("pcvPick").hidden = !on; $("pcvAdd").classList.toggle("on", on);
+  };
+  $("pcvPick").addEventListener("click", e => { const b = e.target.closest("button[data-in]"); if (b) $(b.dataset.in).click(); });
   $("pcvSend").onclick = () => {
-    const q = $("pcvTa").value.trim(); if (!q || PV.held !== "pc") return;
+    const q = $("pcvTa").value.trim(); if ((!q && !pvPend.length) || PV.held !== "pc") return;
     if (q.length > 8000) { toast("한 번에 8,000자까지 보낼 수 있어요"); return; }
     pvSendNow(q, null);
   };
-  async function pvSendNow(q, tok) {
+  async function pvSendNow(q, tok, files) {
     if (!ctlAvail || !ctlDev) await ctlRecheck();
     if (!ctlDev) { toast(ctlHow(), 9000); renderPvHead(); return; }
-    if (!tok) { tok = "t" + newId().slice(-12); $("pcvTa").value = ""; pvSize(); $("pcvSend").disabled = true; }
+    if (!tok) {
+      const its = pvPend.slice(), gen0 = pvGen;
+      $("pcvTa").value = ""; pvSize(); $("pcvSend").disabled = true;
+      if (its.some(it => it.st === "up")) toast("첨부를 올리는 중이에요 — 다 올라가면 바로 보내요");
+      await Promise.all(its.map(it => it.p));        // 12-14e: 첨부가 다 올라간 뒤에 보낸다(prepUp 은 늘 끝남)
+      if (gen0 !== pvGen) return;
+      if (its.some(it => it.st !== "done")) {
+        if (!$("pcvTa").value) { $("pcvTa").value = q; pvSize(); }
+        toast("올리지 못한 첨부가 있어요 — ✕로 빼고 다시 보내 주세요", 5000); pvSendState(); return;
+      }
+      files = its.map(it => ({ fid: it.fid, name: it.name, url: it.url }));
+      pvPend = pvPend.filter(it => !its.includes(it)); renderPvChips();   // 사진 주소(url)는 보낸 말 거품에서 계속 씀
+      tok = "t" + newId().slice(-12);
+    }
     const gen = pvGen, sid = PV.sid;
-    PV.sends[tok] = Object.assign(PV.sends[tok] || { x: q, t: Date.now() / 1000 }, { st: "sending", err: "" });
+    PV.sends[tok] = Object.assign(PV.sends[tok] || { x: q, t: Date.now() / 1000, f: files || [] }, { st: "sending", err: "" });
     renderPvPend(); pvEnd();
     let s = null;
     try {
-      const r = (await call("pcsend", { sid, q, tok }, null, { ms: 15000, limit: 90000 })).o;
+      const r = (await call("pcsend", { sid, q, tok, files: (files || []).map(f => f.fid) }, null, { ms: 30000, limit: 90000 })).o;
       s = r.ok ? { st: r.st || "sending", err: "" } : { st: "fail", err: r.error || "보내지 못했어요" };
       if (!r.ok && r.phone && gen === pvGen) { PV.phone = r.phone; PV.held = ""; renderPvHead(); }
     } catch (e) { s = { st: "fail", err: errName(e) }; }
@@ -2155,7 +2453,11 @@ a.lk,button.lk{display:flex;align-items:center;gap:10px;width:100%;text-align:le
   }
   window.__eye = { md, plain, state: () => ({ mode, cur, busy: !!busy, convs: convs.length, relayVer, devState, pcAvail, pcsN, ctlAvail, ctlDev,
       pv: { open: !$("pcv").hidden, sid: PV.sid, held: PV.held, status: PV.status, phone: PV.phone, start: PV.start, end: PV.end, top: PV.top,
-        items: $("pcvL").children.length, sends: JSON.parse(JSON.stringify(PV.sends)) } }),
+        items: $("pcvL").children.length, sends: JSON.parse(JSON.stringify(PV.sends)) },
+      box: { ok: boxOk(), t: boxT, flag: boxFlagT, seen: boxSeen(), n: $("dBoxN").textContent, banner: !$("boxn").hidden, bannerText: $("boxn").textContent,
+        dBox: !$("dBox").hidden, dot: $("bMenu").classList.contains("boxnew"), list: $("boxList").querySelectorAll(".boxi").length },
+      pf: { open: !$("pv").hidden, pdf: $("pvb").classList.contains("pdf"), zoom: $("pvb").classList.contains("zoom"), title: $("pvT").textContent,
+        pages: $("pvb").querySelectorAll(".pg").length, imgs: $("pvb").querySelectorAll(".pg img").length } }),
     dev: () => (dev ? { pub: dev.pub, code: dev.code, name: devName } : null) };   // 시험용
   boot();
 })();
