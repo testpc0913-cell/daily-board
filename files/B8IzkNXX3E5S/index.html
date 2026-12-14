@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=6, user-scalable=yes">
+<meta name="robots" content="noindex,nofollow"><title>자료 보기</title>
+<style>
+body{margin:0;background:#eef1f4;font-family:-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#1b1f24}
+header{position:sticky;top:0;background:#1f4e79;color:#fff;padding:10px 12px;font-size:15px;font-weight:700;z-index:2}
+header small{display:block;font-weight:400;font-size:12px;opacity:.85;margin-top:2px}
+.bar{display:flex;gap:8px;padding:10px 12px}
+.bar a{flex:1;text-align:center;background:#fff;border:1px solid #c9d2dc;border-radius:8px;padding:10px 0;color:#1f4e79;font-weight:700;text-decoration:none;font-size:14px}
+.pg{margin:0 8px 14px;background:#fff;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.15);overflow:hidden}
+.pg div{font-size:12px;color:#5b6673;padding:6px 10px;border-bottom:1px solid #e3e8ee}
+.pg img{display:block;width:100%;height:auto}
+#msg{padding:30px 16px;font-size:15px;line-height:1.6}
+.hint{font-size:12px;color:#5b6673;padding:0 12px 10px}
+</style></head><body>
+<header id="t">자료 보기<small id="s">여는 중…</small></header>
+<div id="msg">자료를 여는 중입니다…</div>
+<div id="bar" class="bar" style="display:none"><a id="open" href="#" target="_blank" rel="noopener">PDF 열기</a><a id="dl" href="#">PDF 받기</a></div>
+<div id="hint" class="hint" style="display:none">두 손가락으로 벌리면 크게 볼 수 있습니다. 폰을 가로로 돌리면 더 크게 보입니다.</div>
+<div id="pages"></div>
+<script>
+(async function(){
+  const msg=document.getElementById('msg');
+  try{
+    const m=location.hash.match(/k=([A-Za-z0-9_-]{43})/);
+    if(!m){msg.textContent='열쇠가 없는 주소입니다. 카톡으로 받은 「자료 열기」 버튼으로 여세요.';return;}
+    const b64=m[1].replace(/-/g,'+').replace(/_/g,'/')+'=';
+    const kb=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+    const r=await fetch('data.bin?t='+Date.now(),{cache:'no-store'});
+    if(!r.ok) throw new Error('자료 파일을 못 받음('+r.status+')');
+    const buf=new Uint8Array(await r.arrayBuffer());
+    const key=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['decrypt']);
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},key,buf.slice(12));
+    const d=JSON.parse(new TextDecoder().decode(plain));
+    document.title=d.title;
+    document.getElementById('t').firstChild.textContent=d.title;
+    document.getElementById('s').textContent=d.sub||'';
+    const pdf=Uint8Array.from(atob(d.pdf),c=>c.charCodeAt(0));
+    const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));
+    const o=document.getElementById('open'), dl=document.getElementById('dl');
+    o.href=url; dl.href=url; dl.download=d.pdf_name;
+    const box=document.getElementById('pages');
+    d.pages.forEach((p,i)=>{const w=document.createElement('div');w.className='pg';
+      w.innerHTML='<div>'+(i+1)+' / '+d.pages.length+'쪽</div>';const im=new Image();im.src=p;im.alt=(i+1)+'쪽';w.appendChild(im);box.appendChild(w);});
+    msg.style.display='none';
+    document.getElementById('bar').style.display='flex';
+    document.getElementById('hint').style.display='block';
+  }catch(e){msg.textContent='자료를 열지 못했습니다: '+(e&&e.message?e.message:e);}
+})();
+</script></body></html>
