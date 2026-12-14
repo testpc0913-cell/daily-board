@@ -31,6 +31,10 @@
      위에 알림 띠 — 바로 연결이면 20초마다 확인). PDF 는 「미리보기」로 쪽 그림을 본다(PC 가 그려 줌, 눌러서 크게).
      보기 창 첨부(사용자 13:05 「이미지를 첨부하고 싶은데 , 이미지를 불러오는 기능이 없는거 같아. 고치자」): 보낼 말 칸 왼쪽 ＋ →
      앨범·사진 찍기·파일. 올린 첨부는 PC 의 _세션첨부\날짜\ 에 베껴 그 경로를 말 앞에 적어 전한다(그 세션이 Read 로 봄).
+     12-14f 폰 「뒤로」·보기 창 ✕(사용자 13:36 「세션에서 뒤로가기를 누르면  pc세션 목록을 볼수있게 되돌아가도록 해줘 지금은 뒤로가기를
+     누르면  종료가 되고있어.」·13:38 「세션에 x를 누르면 새대화창 즉 처음 화면으로 이동하는데 그렇게 하지 멀고 , x를 누르면 pc세션 목록으로
+     되돌아가도록 해줘.」): PC 세션 목록에서 연 보기 창은 ✕·「뒤로」 모두 목록으로 돌아간다(「🖥 PC 기록」으로 연 것은 그 대화로).
+     창(미리보기·보기 창·시트·서랍)이 열려 있으면 「뒤로」는 맨 위 창부터 닫고, 아무 창도 없을 때만 원래대로 앱을 닫는다.
      허용한 기기만: 기기 열쇠(ECDSA, IndexedDB, 꺼낼 수 없음)로 요청마다 서명 — 처음 쓰는 기기는 PC 에서 허용해야 한다.
      길 ① 바로 연결: PC 의 Cloudflare 무료 터널(주소는 eye-relay 가지 tun.bin, 암호화)로 바로 묻고 답을 흘려 받는다.
      길 ② GitHub: 터널이 안 될 때 — 요청을 eye-relay 가지 req/ 에 올리고 res/ 에서 답을 받는다(느림).
@@ -507,7 +511,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-14e";
+  const APPVER = "2026-12-14f";
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -1924,13 +1928,18 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   }
   // ---------- PC 세션(12-13): 지금 PC 에서 도는 Claude 세션을 골라 이어서 묻기 ----------
   const PST = { idle: "쉬는 중", busy: "일하는 중", waiting: "기다리는 중" };
+  let pcsGen = 0;
   async function openPcs() {
-    if (busy) { toast("답이 끝난 뒤에 고를 수 있어요"); return; }
+    const view = !!(relayVer && relayVer >= "2026-12-14");         // 새 중계: 고르면 보기 창(지금 대화는 그대로라 답이 도는 중에도 열어도 됨)
+    if (busy && !view) { toast("답이 끝난 뒤에 고를 수 있어요"); return; }
     openSheet("sPcs");
-    const box = $("pcsList"); box.innerHTML = '<div class="memn">불러오는 중…</div>';
+    const box = $("pcsList"), had = !!box.querySelector(".pci"), gen = ++pcsGen;   // 12-14f: 전에 받은 목록은 둔 채 새로 받아 바꾼다(보기 창에서 돌아오면 바로 보이게)
+    if (!had) box.innerHTML = '<div class="memn">불러오는 중…</div>';
+    const fail = t => { if (gen !== pcsGen) return; if (had) toast(t + " — 전에 받은 목록이에요", 4000); else box.innerHTML = '<div class="memn">' + esc(t) + "</div>"; };
     try {
       const r = (await call("pcs", {}, null, { ms: 15000, limit: 60000 })).o;
-      if (!r.ok) { box.innerHTML = '<div class="memn">' + esc(r.error || "목록을 받지 못했어요") + "</div>"; return; }
+      if (gen !== pcsGen) return;
+      if (!r.ok) { fail(r.error || "목록을 받지 못했어요"); return; }
       const its = r.items || []; pcsN = its.filter(x => x.held === undefined || x.held === "pc" || x.held === "phone").length; renderPcBits();
       if (!its.length) { box.innerHTML = '<div class="memn">지금 PC에서 도는 세션이 없어요</div>'; return; }
       box.textContent = "";
@@ -1940,10 +1949,10 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
         const st = held === "pc" ? (PST[it.status] || it.status || "-") : held === "phone" ? "폰에서 시킨 일 도는 중" : held ? "다른 프로그램이 쓰는 중" : "PC에서 닫힘";
         b.innerHTML = "<b>" + esc(it.name) + "</b><small><span class=\"" + (it.status === "busy" || held === "phone" ? "busy" : "") + "\">" + esc(st) +
           "</span> · 마지막 글 " + esc(it.last || "-") + "</small>" + (it.snip ? "<small>「" + esc(it.snip) + "」</small>" : "");
-        b.onclick = () => { if (relayVer && relayVer >= "2026-12-14") pvOpen(Object.assign({}, it, { held })); else newConv(false, { sid: it.sid, name: it.name }); };
+        b.onclick = () => { if (view) pvOpen(Object.assign({}, it, { held, from: "pcs" })); else newConv(false, { sid: it.sid, name: it.name }); };
         box.appendChild(b);
       }
-    } catch (e) { box.innerHTML = '<div class="memn">PC에 연결되지 않았어요(' + esc(errName(e)) + ")</div>"; }
+    } catch (e) { fail("PC에 연결되지 않았어요(" + errName(e) + ")"); }
   }
   $("dPcs").onclick = openPcs;
 
@@ -2033,7 +2042,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
 
   // ---------- PC 대화 보기(12-14b): PC 세션 기록을 따라 보여 주고, PC 에 열린 세션에 말을 보낸다 ----------
   // 중계 pcv: 처음 끝에서 40개 → 그 뒤로는 새 줄만(after) · 더 보기는 앞으로(before). pcsend: 전달기가 그 세션에 SendMessage 로 전함.
-  const PV = { sid: "", name: "", start: null, end: null, top: false, held: "", status: "", who: "", phone: "", busy: false, sends: {}, seen: new Set() };
+  const PV = { sid: "", name: "", start: null, end: null, top: false, held: "", status: "", who: "", phone: "", busy: false, sends: {}, seen: new Set(), from: "" };
   let pvGen = 0;
   const hmOf = t => { if (!t) return ""; const d = new Date(t * 1000), n = new Date(), p = x => String(x).padStart(2, "0");
     return (d.toDateString() === n.toDateString() ? "" : (d.getMonth() + 1) + "/" + d.getDate() + " ") + p(d.getHours()) + ":" + p(d.getMinutes()); };
@@ -2041,14 +2050,19 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     pvGen++;
     Object.assign(PV, { sid: it.sid, name: it.name || it.sid.slice(0, 8), start: null, end: null, top: false,
       held: it.held === undefined ? "?" : (it.held || ""),              // 12-14d: 모름(「🖥 PC 기록」) = PC 첫 답까지 「확인 중」
-      status: it.status || "", who: "", phone: it.phone || "", busy: false, sends: {}, seen: new Set() });
+      status: it.status || "", who: "", phone: it.phone || "", busy: false, sends: {}, seen: new Set(),
+      from: it.from || "" });                                        // 12-14f: "pcs" = PC 세션 목록에서 엶 → ✕·「뒤로」면 목록으로
     $("pcvT").textContent = PV.name; $("pcvMore").hidden = true; $("pcvPend").textContent = ""; pvPendClear();
     $("pcvL").innerHTML = '<div class="memn" style="justify-content:center">불러오는 중…</div>';
     closeSheets(); $("pcv").hidden = false; renderPvHead();
     pvFirst();
   }
   function pvClose() { pvGen++; PV.sid = ""; $("pcv").hidden = true; $("pcvL").textContent = ""; $("pcvPend").textContent = ""; pvPendClear(); }
-  $("pcvX").onclick = pvClose;
+  function pvBack() {                                // 12-14f: ✕·폰 「뒤로」 — 목록에서 연 보기 창은 PC 세션 목록으로(「🖥 PC 기록」으로 연 것은 그 대화로)
+    const toList = PV.from === "pcs";
+    pvClose(); if (toList) openPcs();
+  }
+  $("pcvX").onclick = pvBack;
   $("pcvb").addEventListener("click", e => {
     const b = e.target.closest("button[data-cp]");
     if (b) { const pre = b.closest(".code").querySelector("pre"); copyText(pre.textContent); }
@@ -2379,10 +2393,55 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     const dark = opts.theme === "dark" || (opts.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
     document.querySelector('meta[name="theme-color"]').content = dark ? "#262624" : "#F9F8F6";
   }
+  // ---------- 폰 「뒤로」(12-14f): 앱이 꺼지지 않고 맨 위 창부터 닫는다 ----------
+  // 사용자(13:36): 「세션에서 뒤로가기를 누르면  pc세션 목록을 볼수있게 되돌아가도록 해줘 지금은 뒤로가기를 누르면  종료가 되고있어.」
+  // 창(미리보기·PC 보기 창·시트·서랍)이 열릴 때 방문 기록에 한 칸씩 쌓는다(navWant = 「뒤로」로 닫을 칸 수). 「뒤로」(popstate)가 오면
+  // 맨 위 창 하나를 닫는다 — PC 세션 목록에서 연 보기 창은 목록 칸을 남겨 두어(2칸) 닫으면 목록이 다시 뜬다(칸을 새로 쌓지 않음).
+  // ✕·바깥 누르기로 닫아 칸이 남으면 history.go 로 거둔다(그 popstate 는 navSkip). 창이 없으면 칸도 없어 「뒤로」는 원래대로 앱을 닫는다.
+  // 크롬은 누르지 않고 쌓은 칸을 「뒤로」에서 건너뛸 수 있어(history intervention) 칸은 누를 때만 쌓고 「뒤로」 처리 중에는 쌓지 않는다.
+  const NAV_SHEETS = ["drawer", "sModel", "sPlus", "sSet", "sPcs", "sBox"];
+  let navDepth = 0, navSkip = 0, navOff = false;
+  const navSheet = () => NAV_SHEETS.some(id => $(id).classList.contains("on"));
+  function navWant() {
+    return (navSheet() ? 1 : 0) + ($("pcv").hidden ? 0 : PV.from === "pcs" ? 2 : 1) + ($("pv").hidden ? 0 : 1);
+  }
+  function navSync() {
+    if (navOff) return;
+    const w = navWant();
+    if (w > navDepth) { try { while (navDepth < w) { history.pushState({ eyeNav: navDepth + 1 }, ""); navDepth++; } } catch (e) {} }
+    else if (w < navDepth && !navSkip) { const n = navDepth - w; navDepth = w; navSkip++; try { history.go(-n); } catch (e) { navSkip--; } }
+  }
+  function navBack() {                               // 「뒤로」 한 번 = 맨 위 창 하나
+    if (!$("pv").hidden) { $("pv").hidden = true; pvReset(); }
+    else if (navSheet()) closeSheets();              // 받는 함(보기 창 위)·목록·설정·서랍
+    else if (!$("pcv").hidden) pvBack();
+  }
+  addEventListener("popstate", e => {
+    if (navOff) return;
+    const d = (e.state && e.state.eyeNav) || 0;
+    if (navSkip) { navSkip--; navDepth = d; navSync(); return; }      // 우리가 부른 history.go — 그새 바뀐 것만 맞춘다
+    navDepth = d;
+    for (let i = 0; i < 4 && navWant() > navDepth; i++) navBack();
+    navSync();
+  });
+  const navMo = new MutationObserver(navSync);
+  NAV_SHEETS.forEach(id => navMo.observe($(id), { attributes: true, attributeFilter: ["class"] }));
+  ["pv", "pcv"].forEach(id => navMo.observe($(id), { attributes: true, attributeFilter: ["hidden"] }));
+  navDepth = (history.state && history.state.eyeNav) || 0;          // 새로 고침·폰이 앱을 다시 띄움 — 지난번에 쌓은 칸을 거둔다
+  navSync();
+
   // ---------- 새 화면 받기(12-13e): 올린 페이지의 판이 지금 화면과 다르면 — 쉬는 중이면 저절로 새로 고침, 아니면 위에 단추 ----------
   // 홈 화면 앱(standalone)은 주소창·크롬 메뉴가 없고, 아래로 당겨 새로 고침도 막혀 있어(overscroll-behavior) 사용자가 새로 고칠 길이 없었다
   let updAt = 0;
-  const reloadNow = () => { try { location.replace(location.pathname + "?v=" + Date.now()); } catch (e) { location.reload(); } };  // ?v= = 캐시 말고 새로 받기
+  const reloadNow = () => {
+    let done = false;
+    const go = () => { if (done) return; done = true; try { location.replace(location.pathname + "?v=" + Date.now()); } catch (e) { location.reload(); } };  // ?v= = 캐시 말고 새로 받기
+    if (navDepth > 0 && !navOff) {                   // 12-14f: 쌓은 칸부터 거둔다(안 그러면 새 화면에서 「뒤로」가 옛 화면으로 간다)
+      navOff = true; const n = navDepth; navDepth = 0;
+      addEventListener("popstate", go, { once: true }); setTimeout(go, 1000);
+      try { history.go(-n); } catch (e) { go(); }
+    } else go();
+  };
   async function checkUpdate() {
     if (Date.now() - updAt < 5 * 60000) return;
     updAt = Date.now();
@@ -2393,7 +2452,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     } catch (e) {}
     if (!v || v === APPVER) { if (v) $("upd").hidden = true; return; }
     const idle = !busy && !listening && !voiceMode && !editTarget && !pend.length && $("cam").hidden &&
-      !$("ta").value.trim() && !$("scrim").classList.contains("on");
+      !$("ta").value.trim() && !$("scrim").classList.contains("on") && $("pcv").hidden && $("pv").hidden;   // 12-14f: 보기 창·미리보기를 보는 중이면 단추만
     if (idle && ls.get("eye2-upd") !== v) { ls.set("eye2-upd", v); reloadNow(); return; }   // 같은 판으로 저절로는 한 번만(되풀이 막기)
     $("upd").textContent = "🔄 새 화면(" + v + ")이 나왔어요 — 눌러서 새로 고침";
     $("upd").hidden = false;
@@ -2457,7 +2516,9 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
       box: { ok: boxOk(), t: boxT, flag: boxFlagT, seen: boxSeen(), n: $("dBoxN").textContent, banner: !$("boxn").hidden, bannerText: $("boxn").textContent,
         dBox: !$("dBox").hidden, dot: $("bMenu").classList.contains("boxnew"), list: $("boxList").querySelectorAll(".boxi").length },
       pf: { open: !$("pv").hidden, pdf: $("pvb").classList.contains("pdf"), zoom: $("pvb").classList.contains("zoom"), title: $("pvT").textContent,
-        pages: $("pvb").querySelectorAll(".pg").length, imgs: $("pvb").querySelectorAll(".pg img").length } }),
+        pages: $("pvb").querySelectorAll(".pg").length, imgs: $("pvb").querySelectorAll(".pg img").length },
+      nav: { depth: navDepth, want: navWant(), skip: navSkip, off: navOff, state: history.state, len: history.length, from: PV.from,
+        sheets: NAV_SHEETS.filter(id => $(id).classList.contains("on")) } }),
     dev: () => (dev ? { pub: dev.pub, code: dev.code, name: devName } : null) };   // 시험용
   boot();
 })();
