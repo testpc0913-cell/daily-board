@@ -287,6 +287,14 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   font-size:12.5px;line-height:1.45;max-height:220px;overflow:auto;font-family:ui-monospace,Consolas,monospace}
 .permc.done{border-color:var(--line)}
 .permres{font-size:14px;font-weight:600}.permres.ok{color:var(--good)}.permres.no{color:var(--mut)}
+.pwc{border:1.5px solid #b08a2e}
+.pwc .ph{font-size:13px;color:#b08a2e;font-weight:600;margin-bottom:2px}
+.pwc .pt{font-weight:600;word-break:break-all}
+.pwc .pv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:center;background:var(--code);border-radius:8px;padding:10px 12px;margin-top:8px}
+.pwc .pv b{font-weight:500;font-size:12px;color:var(--mut)}
+.pwc .pv span{font-family:ui-monospace,Consolas,monospace;font-size:21px;letter-spacing:.5px;word-break:break-all}
+.pwc .pn{font-size:12.5px;color:var(--mut);margin-top:6px}
+#pwList .card{margin-bottom:10px}
 .pq{margin:10px 0 2px;font-weight:600}
 .pq .qh{font-size:11px;background:var(--code);border-radius:6px;padding:1px 6px;font-weight:500;color:var(--mut)}
 .pq small{font-weight:400;color:var(--mut)}
@@ -414,6 +422,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   <div class="top"><button class="main" id="dNew">＋ 새 대화</button><button id="dIncog">🕶 시크릿 대화</button></div>
   <button id="dPcs" class="pcOnly">🖥 PC 세션 보기·묻기<small id="dPcsN"></small></button>
   <button id="dBox" hidden>📥 PC에서 온 파일<small id="dBoxN"></small></button>
+  <button id="dPw" hidden>🔑 비밀번호 보기</button>
   <input id="q" type="search" placeholder="대화 찾기" autocomplete="off">
   <div id="list"></div>
   <div class="bot"><button id="dSet">⚙ 설정</button><span id="conn">연결 확인 중…</span></div>
@@ -447,6 +456,11 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   <div class="grab"></div><h3>📥 PC에서 온 파일</h3>
   <p style="font-size:12px;color:var(--mut);margin:0 2px 10px">PC의 Claude 세션이 폰으로 보낸 파일이에요(최근 30일). PDF는 「미리보기」로 쪽마다 보고, 「받기」로 폰에 저장해요.</p>
   <div id="boxList"><div class="memn">불러오는 중…</div></div>
+</section>
+<section class="sheet" id="sPw">
+  <div class="grab"></div><h3>🔑 비밀번호 보기</h3>
+  <p style="font-size:12px;color:var(--mut);margin:0 2px 10px">PC에 저장된 로그인 비밀번호를 가린 채로 보여 줘요. 「보기」를 누를 때만 PC 바로 연결로 받아 60초 동안 보이고, 「닫기」를 누르거나 앱을 벗어나면 지워요. 폰에는 저장하지 않아요.</p>
+  <div id="pwList"><div class="memn">불러오는 중…</div></div>
 </section>
 <section class="sheet" id="sSet">
   <div class="grab"></div><h3>설정</h3>
@@ -511,7 +525,9 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-14f";
+  const APPVER = "2026-12-15a";
+  const PWV = "2026-12-15a";                         // 12-15a: 이 판부터의 중계가 비밀번호 보기(pw·pwlist)를 앎
+  const pwOpen = new Set();                          // 12-15a: 지금 값이 보이는 비밀번호 카드의 「지우기」 함수들
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const b64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -748,12 +764,14 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     relayVer = a.ver || "";
     $("about").textContent = "화면 " + APPVER + " · PC 중계 " + (relayVer || "옛 판") + " · " + (mode === "direct" ? "바로 연결" : "GitHub 길") +
       " · 계정 " + (a.account || "-") + "번" + (dev ? " · 기기 " + dev.code : "");
+    $("dPw").hidden = true;                          // 12-15a: 아래 pwNote 가 다시 정함(허용 안 된 기기면 숨긴 채)
     if (a.dev && a.dev !== "ok") { devBlocked(a); return; }
     devOk(a);
     if (typeof a.mem_on === "boolean") memOn = a.mem_on;
     pcAvail = !!a.pc; pcsN = a.pcs_n || 0; renderPcBits();
     ctlAvail = !!a.ctl; ctlDev = !!a.ctl_dev; renderCtl();
     boxNote(a);                                      // 12-14e: PC 받는 함(새 파일 알림)
+    pwNote(a);                                       // 12-15a: 서랍 「🔑 비밀번호 보기」
     if (!relayVer) toast("PC 중계가 옛 판이에요 — 새 기능이 안 될 수 있어요(PC 중계를 다시 시작해야 함)", 6000);
   }
   // 허용 안 된 기기: 가림막을 띄우고, 허용될 때까지 10초마다 다시 확인한다
@@ -1273,6 +1291,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
       b.onclick = () => openConv(c.cid); return b;
     }
     if (k === "file") return fileEl(c, m);
+    if (k === "pw") return pwEl(c);                  // 12-15a: 비밀번호 보기 카드(가린 채로 — 값은 「보기」 때만)
     if (k === "perm") return permEl(c, live, m);
     if (k === "ask") return askEl(c, live, m);
     if (k === "perm_done") { permDone(c.rid, c.res, c.text); return null; }
@@ -1283,6 +1302,77 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     }
     return null;
   }
+  // ---------- 비밀번호 보기 카드(12-15a) ----------
+  // 사용자 「폰에서 암호화해서 보여주고 암호해서 닫으면 되자나」: 카드는 이름만 들고 가린 채로 뜬다. 「보기」를 누르면 그때만
+  // PC 바로 연결(터널)로 pw 를 물어(GitHub 길로는 묻지 않음 — 기록이 남음) 60초 보여 주고, 「닫기」·60초·앱이 뒤로 가면 지운다.
+  // 값은 이 카드의 지역 변수·화면 글에만 둔다 — 저장소·대화 기록·클립보드에 쓰지 않는다(복사 단추 없음).
+  function pwHideAll() { for (const f of [...pwOpen]) { try { f(); } catch (e) {} } }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") pwHideAll(); });
+  window.addEventListener("pagehide", pwHideAll);
+  function pwEl(c) {
+    const d = document.createElement("div"); d.className = "card pwc";
+    d.innerHTML = '<div class="ph">🔑 비밀번호 보기</div><div class="pt">' + esc(c.title || c.name || "") + "</div>" +
+      '<div class="pn">가려져 있어요 — 「보기」를 누르면 PC 바로 연결로만 받아 60초 동안 보여요.</div>';
+    const pn = d.querySelector(".pn");
+    const row = document.createElement("div"); row.className = "row"; d.appendChild(row);
+    let hide = null;
+    const b = btn("🔑 보기", async () => {
+      if (hide) return;
+      b.disabled = true;
+      let res = null;
+      try {
+        if (!(mode === "direct" && TUN)) { pn.textContent = "PC 바로 연결을 잡는 중…"; try { await tryDirect(); } catch (e) {} }
+        if (!(mode === "direct" && TUN)) {
+          pn.textContent = "PC 바로 연결 때만 돼요 — 지금은 GitHub 길이라 비밀번호를 보내지 않아요. 잠시 뒤 다시 눌러 주세요."; return;
+        }
+        pn.textContent = "PC에서 받는 중…";
+        try { res = await tun("pw", { name: c.name }, null, 20000); }
+        catch (e) { pn.textContent = "받지 못했어요(" + errName(e) + ") — 잠시 뒤 다시 눌러 주세요."; return; }
+        const r = res.o || {};
+        if (!r.ok) { pn.textContent = r.error || "받지 못했어요"; return; }
+        show(r);
+        r.pw = ""; r.uid = "";
+      } finally {
+        if (res && res.blob) { try { new Uint8Array(res.blob.buffer).fill(0); } catch (e) {} }   // 푼 글(값이 든 JSON) 바이트를 0으로
+        res = null; b.disabled = false;
+      }
+    }, "main");
+    row.appendChild(b);
+    function show(r) {
+      const pv = document.createElement("div"); pv.className = "pv";
+      const add = (lab, val) => { const l = document.createElement("b"); l.textContent = lab; const v = document.createElement("span"); v.textContent = val; pv.appendChild(l); pv.appendChild(v); };
+      if (r.uid) add("아이디", r.uid);
+      add("비밀번호", r.pw);
+      d.insertBefore(pv, row);
+      let left = Math.max(5, Math.min(+r.secs || 60, 120));
+      const saved = r.saved ? " · PC 저장 " + r.saved : "";
+      pn.textContent = left + "초 뒤 지워져요" + saved;
+      b.hidden = true;
+      const x = btn("닫기", () => { if (hide) hide(); }, "main"); row.appendChild(x);
+      const tick = setInterval(() => { left--; if (left <= 0) { if (hide) hide(); } else pn.textContent = left + "초 뒤 지워져요" + saved; }, 1000);
+      hide = () => {
+        clearInterval(tick);
+        pv.querySelectorAll("span").forEach(s => { s.textContent = ""; }); pv.remove();
+        x.remove(); b.hidden = false;
+        pn.textContent = "지웠어요 — 다시 보려면 「보기」를 눌러 주세요.";
+        pwOpen.delete(hide); hide = null;
+      };
+      pwOpen.add(hide);
+    }
+    return d;
+  }
+  function pwNote(a) { $("dPw").hidden = !(a && a.pw_n && ctlAvail && ctlDev && relayVer >= PWV); }
+  async function openPw() {
+    openSheet("sPw"); const L = $("pwList"); L.innerHTML = '<div class="memn">불러오는 중…</div>';
+    try {
+      const r = (await call("pwlist", {}, null, { ms: 15000, limit: 60000 })).o;
+      if (!r || !r.ok) { L.innerHTML = '<div class="memn">' + esc((r && r.error) || "목록을 받지 못했어요") + "</div>"; return; }
+      L.textContent = "";
+      for (const it of r.items || []) { const e = pwEl(it); if (e) L.appendChild(e); }
+      if (!(r.items || []).length) L.innerHTML = '<div class="memn">보여 줄 수 있는 항목이 없어요</div>';
+    } catch (e) { L.innerHTML = '<div class="memn">PC에 연결되지 않았어요(' + esc(errName(e)) + ")</div>"; }
+  }
+
   // ---------- PC 제어 카드(12-13c): PC 의 Claude Code 가 허락·고르기를 물음 → 여기서 답함 ----------
   const permEls = {};                                // rid → {box, row} (perm_done 이 오면 「끝남」으로 바꾼다)
   const PRES = { allow: "✅ 허용했어요", deny: "⛔ 거절했어요", timeout: "⌛ 답이 없어 하지 않았어요", stop: "⏹ 멈춰서 하지 않았어요",
@@ -1852,7 +1942,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
 
   // ---------- 서랍(대화 목록) ----------
   function openDrawer() { $("drawer").classList.add("on"); $("scrim").classList.add("on"); refreshList(); }
-  function closeSheets() { ["drawer", "sModel", "sPlus", "sSet", "sPcs", "sBox"].forEach(id => $(id).classList.remove("on")); $("scrim").classList.remove("on"); document.body.classList.remove("boxtop"); }
+  function closeSheets() { pwHideAll(); ["drawer", "sModel", "sPlus", "sSet", "sPcs", "sBox", "sPw"].forEach(id => $(id).classList.remove("on")); $("scrim").classList.remove("on"); document.body.classList.remove("boxtop"); }
   function openSheet(id) { closeSheets(); $(id).classList.add("on"); $("scrim").classList.add("on"); }
   $("scrim").onclick = closeSheets;
   $("bMenu").onclick = openDrawer;
@@ -2038,6 +2128,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     } catch (e) { if (keep !== true) $("boxList").innerHTML = '<div class="memn">PC에 연결되지 않았어요(' + esc(errName(e)) + ")</div>"; }
   }
   $("dBox").onclick = () => openBox();
+  $("dPw").onclick = () => openPw();                 // 12-15a
   $("boxn").onclick = () => { $("boxn").hidden = true; openBox(); };
 
   // ---------- PC 대화 보기(12-14b): PC 세션 기록을 따라 보여 주고, PC 에 열린 세션에 말을 보낸다 ----------
@@ -2057,7 +2148,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     closeSheets(); $("pcv").hidden = false; renderPvHead();
     pvFirst();
   }
-  function pvClose() { pvGen++; PV.sid = ""; $("pcv").hidden = true; $("pcvL").textContent = ""; $("pcvPend").textContent = ""; pvPendClear(); }
+  function pvClose() { pwHideAll(); pvGen++; PV.sid = ""; $("pcv").hidden = true; $("pcvL").textContent = ""; $("pcvPend").textContent = ""; pvPendClear(); }
   function pvBack() {                                // 12-14f: ✕·폰 「뒤로」 — 목록에서 연 보기 창은 PC 세션 목록으로(「🖥 PC 기록」으로 연 것은 그 대화로)
     const toList = PV.from === "pcs";
     pvClose(); if (toList) openPcs();
@@ -2399,7 +2490,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   // 맨 위 창 하나를 닫는다 — PC 세션 목록에서 연 보기 창은 목록 칸을 남겨 두어(2칸) 닫으면 목록이 다시 뜬다(칸을 새로 쌓지 않음).
   // ✕·바깥 누르기로 닫아 칸이 남으면 history.go 로 거둔다(그 popstate 는 navSkip). 창이 없으면 칸도 없어 「뒤로」는 원래대로 앱을 닫는다.
   // 크롬은 누르지 않고 쌓은 칸을 「뒤로」에서 건너뛸 수 있어(history intervention) 칸은 누를 때만 쌓고 「뒤로」 처리 중에는 쌓지 않는다.
-  const NAV_SHEETS = ["drawer", "sModel", "sPlus", "sSet", "sPcs", "sBox"];
+  const NAV_SHEETS = ["drawer", "sModel", "sPlus", "sSet", "sPcs", "sBox", "sPw"];   // 12-15a: + 🔑 비밀번호 보기
   let navDepth = 0, navSkip = 0, navOff = false;
   const navSheet = () => NAV_SHEETS.some(id => $(id).classList.contains("on"));
   function navWant() {
@@ -2518,7 +2609,9 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
       pf: { open: !$("pv").hidden, pdf: $("pvb").classList.contains("pdf"), zoom: $("pvb").classList.contains("zoom"), title: $("pvT").textContent,
         pages: $("pvb").querySelectorAll(".pg").length, imgs: $("pvb").querySelectorAll(".pg img").length },
       nav: { depth: navDepth, want: navWant(), skip: navSkip, off: navOff, state: history.state, len: history.length, from: PV.from,
-        sheets: NAV_SHEETS.filter(id => $(id).classList.contains("on")) } }),
+        sheets: NAV_SHEETS.filter(id => $(id).classList.contains("on")) },
+      pw: { dPw: !$("dPw").hidden, open: pwOpen.size, cards: document.querySelectorAll(".pwc").length,
+        shown: document.querySelectorAll(".pwc .pv").length } }),   // 12-15a 시험용(값은 넣지 않음)
     dev: () => (dev ? { pub: dev.pub, code: dev.code, name: devName } : null) };   // 시험용
   boot();
 })();
