@@ -487,6 +487,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   <div class="sw"><div>음성 대화 모드에서 답 뒤에 바로 이어 듣기</div><input type="checkbox" id="autoL"></div>
   <div class="sw"><div>말 끝 기다리기<small>마지막 말소리 뒤 이만큼 조용하면 보내요(「~요·~까·~줘」처럼 끝난 말은 조금 빨리, 「~는·~고」처럼 덜 끝난 말은 조금 더 기다려요). 보낸 뒤 답 글이 나오기 전에 이어 말하면 앞 말과 합쳐 다시 물어요</small></div><select id="vGap"><option value="700">짧게 0.7초</option><option value="1200">보통 1.2초</option><option value="2000">길게 2초</option><option value="3000">아주 길게 3초</option></select></div>
   <div class="sw"><div>답을 만드는 동안에도 듣기<small>음성 대화 모드에서 준비·생각하는 중에도 말을 들어요. 답 글이 나온 뒤에 한 말은 앞 답을 기다리지 않고 바로 따로 물어요(도는 PC 제어 일에는 바로 이어 전해요)</small></div><input type="checkbox" id="listenBusy"></div>
+  <div class="sw"><div>마이크 늘 열어 두기<small>음성 대화 모드에서 끌 때까지 마이크를 닫지 않고, PC가 말을 받아써요(소리는 저장하지 않아요). 폰이 말할 때 끼어드는 말을 더 잘 들어요. 안 되면 저절로 폰 말 알아듣기로 바꿔요</small></div><input type="checkbox" id="openMic"></div>
   <div class="sw"><div>읽는 동안에도 듣기<small>폰이 답을 소리 내어 읽는 중에도 들어요. 말하면 읽기를 끊고 그 말을 받아요(폰 소리는 걸러요). 읽는 소리를 제 말로 자꾸 알아들으면 꺼 주세요</small></div><input type="checkbox" id="barge"></div>
   <h4>카메라</h4>
   <div class="sw"><div>앱을 열면 카메라 켜기</div><input type="checkbox" id="camStart"></div>
@@ -537,7 +538,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-22b";
+  const APPVER = "2026-12-22c";
   const INJV = "2026-12-22a";                        // 12-22: 이 판부터의 중계가 도는 PC 일에 이어 말하기(inject)를 앎
   const PWV = "2026-12-15a";                         // 12-15a: 이 판부터의 중계가 비밀번호 보기(pw·pwlist)를 앎
   const pwOpen = new Set();                          // 12-15a: 지금 값이 보이는 비밀번호 카드의 「지우기」 함수들
@@ -563,7 +564,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     ["fable", "Fable 5.2", "깊은 판단·서면 — 생각 깊이는 늘 「깊게」"]];
   const THINK = [["", "기본"], ["low", "빠르게"], ["medium", "보통"], ["high", "깊게"], ["max", "최대"]];
   let opts = Object.assign({ model: "sonnet", think: "", web: true, account: "auto", speak: "voice", rate: 1.05, autoListen: true,
-    camStart: false, theme: "auto", attachCam: true, pc: true, ctlManual: false, vGap: 1200, listenBusy: true, barge: true }, ls.json(K.opts, {}));
+    camStart: false, theme: "auto", attachCam: true, pc: true, ctlManual: false, vGap: 1200, listenBusy: true, barge: true, openMic: true }, ls.json(K.opts, {}));
   const saveOpts = () => ls.set(K.opts, JSON.stringify(opts));
   let key = null, CFG = null, API = "", H = {};
   let TUN = null, mode = "none", lastTunErr = "", lastHello = 0, relayVer = "", memOn = true;
@@ -775,6 +776,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     pc: pcFor(cur) ? 1 : undefined, pcs: cur && cur.pcs ? cur.pcs.sid : undefined, dn: devName || undefined });
   function onHello(a) {
     relayVer = a.ver || "";
+    if (mode === "direct" && relayVer >= "2026-12-22d" && opts.openMic !== false && Date.now() - (+ls.get("eye2-voice") || 0) < 7 * 864e5) tun("stt", { act: "warm" }, null, 9000).catch(() => {});   // 음성 대화를 쓰는 폰 — PC 받아쓰기를 미리 올려 둔다
     $("about").textContent = "화면 " + APPVER + " · PC 중계 " + (relayVer || "옛 판") + " · " + (mode === "direct" ? "바로 연결" : "GitHub 길") +
       " · 계정 " + (a.account || "-") + "번" + (dev ? " · 기기 " + dev.code : "");
     $("dPw").hidden = true;                          // 12-15a: 아래 pwNote 가 다시 정함(허용 안 된 기기면 숨긴 채)
@@ -1877,6 +1879,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
       voice: !!o.voice, account: opts.account, trunc: o.trunc || undefined,
       pc: pcFor(cur) ? 1 : undefined, pcs: cur.pcs ? cur.pcs.sid : undefined, pcn: cur.pcs ? cur.pcs.name : undefined,
       vt: o.voice && vtNext ? vtNext : undefined,   // 12-22b: 말 멈춤 → 보냄 등 걸린 시간(숫자만 — PC 기록에 남겨 늦은 까닭을 본다)
+      vh: o.voice && !cur.incog && OM.log.length ? OM.log.splice(0).join(" | ") : undefined,   // 12-22c: 폰이 말하는 동안 들은 말을 어떻게 갈랐나(PC 기록에만)
       ctl: ctl ? 1 : undefined, pm: ctl && opts.ctlManual ? "manual" : undefined };
     vtNext = ""; sentAt = o.voice ? Date.now() : 0;
     if (req.deep) am.status = "리서치 시작 — 몇 분 걸려요";
@@ -2128,8 +2131,202 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
       vTick();                                       // 곧바로 다시 듣기(말 사이를 놓치지 않게)
     };
   }
+  // ---------- 12-22c 마이크 늘 열어 두기(PC 받아쓰기) ----------
+  // 사용자 「클로드가 말할때 내가 얘기하는걸 인식하지 못해. 몇번 얘기해야 인식해.」·「내가 말하는걸 계속 들을수 있게 열어놓으면 안되?」
+  // · 크롬의 말 알아듣기(위 rec)는 몇 초마다 끊겼다 다시 켜지고, 폰 스피커 소리를 지우지 않는다. 그래서 음성 대화 모드에서는 마이크를
+  //   끌 때까지 열어 두고(에코 제거 켬), 소리가 나는 토막만 PC 로 보내 PC 의 Whisper 가 받아쓴다(눈_듣기.py — 소리는 저장하지 않음).
+  // · 안 되면(바로 연결 아님·마이크 거절·PC 받아쓰기 고장) 저절로 rec 로 돌아간다. 안드로이드는 둘을 함께 켜면 마이크가 부딪히므로 하나만 켠다.
+  const OM = { on: false, live: false, gen: 0, bad: 0, stream: null, ctx: null, ring: [], seg: null, noise: 0.003, run: 0, loudT: 0, flying: false,
+    retryAt: 0, loadT: 0, errs: 0, lat: 0, echo: 0, held: null, log: [], ec: 0, n: 0,
+    ek: 0, learn: 0, hot: 0, last4: [] };        // ek = 폰이 읽는 소리가 마이크에 남는 크기(재 둔 값)
+  const OMF = 512, omMs = n => n / 16;               // 한 조각 512표본 = 32ms(16kHz)
+  const omWanted = () => opts.openMic !== false && mode === "direct" && !!TUN && relayVer >= "2026-12-22d" && !!window.AudioWorkletNode &&
+    !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && Date.now() - OM.bad > 120000;
+  const OM_JS = "class C extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(512);this.n=0}process(i){const x=i[0]&&i[0][0];" +
+    "if(x)for(let k=0;k<x.length;k++){this.b[this.n++]=x[k];if(this.n===512){this.port.postMessage(this.b.slice());this.n=0}}return true}}registerProcessor('omcap',C)";
+  function omManage() {                              // 시계마다: 켜야 하면 켜고, 꺼야 하면 끈다
+    const want = voiceMode && !vPaused && document.visibilityState === "visible";
+    if (OM.on && !want) omStop();
+    else if (!OM.on && want && !single && !uttActive() && omWanted()) omStart();
+  }
+  async function omStart() {
+    OM.on = true; const g = ++OM.gen; abortRec();
+    Object.assign(OM, { ring: [], seg: null, run: 0, errs: 0, flying: false, retryAt: 0, loadT: 0, held: null, ek: 0, learn: 0, hot: 0, last4: [] });
+    tun("stt", { act: "warm" }, null, 9000).catch(() => {});
+    try {
+      for (let i = 0; i < 12 && (listening || starting); i++) await sleep(60);   // 크롬 듣기가 마이크를 놓을 때까지
+      const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 } });
+      if (g !== OM.gen) { st.getTracks().forEach(t => t.stop()); return; }
+      OM.stream = st; const tr = st.getAudioTracks()[0];
+      OM.ec = tr.getSettings && tr.getSettings().echoCancellation ? 1 : 0;
+      tr.onended = () => { if (g === OM.gen) omFail("마이크가 끊겼어요"); };
+      const cx = OM.ctx = new AudioContext({ sampleRate: 16000 });
+      const url = URL.createObjectURL(new Blob([OM_JS], { type: "text/javascript" }));
+      await cx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+      if (g !== OM.gen) return;
+      const nd = new AudioWorkletNode(cx, "omcap"), mute = cx.createGain(); mute.gain.value = 0;
+      nd.port.onmessage = e => { if (g === OM.gen) omFrame(e.data); };
+      cx.createMediaStreamSource(st).connect(nd); nd.connect(mute); mute.connect(cx.destination);
+      if (cx.state === "suspended") await cx.resume();
+      if (g !== OM.gen) return;
+      OM.live = true; wake(); vShow();
+    } catch (e) { if (g === OM.gen) omFail(errName(e)); }
+  }
+  function omStop() {
+    OM.on = OM.live = false; OM.gen++; OM.seg = null; OM.ring = [];
+    if (OM.stream) OM.stream.getTracks().forEach(t => { t.onended = null; t.stop(); });
+    if (OM.ctx) OM.ctx.close().catch(() => {});
+    OM.stream = OM.ctx = null;
+  }
+  function omFail(why) {                             // 이 방식이 안 됨 — 듣던 말은 살리고 크롬 말 알아듣기로
+    omStop(); OM.bad = Date.now(); OM.log.push("안됨:" + String(why).slice(0, 60)); fastFails = 0; resumeAt = Date.now() + 300;
+    if (sessInter) { if (!utt) utt = newUtt(); utt.fin = joinT(utt.fin, sessInter); sessInter = ""; }
+    toast("PC 받아쓰기가 안 돼 폰 말 알아듣기로 바꿨어요(" + why + ")", 5000);
+  }
+  function omFrame(f) {
+    const now = Date.now(), pcm = new Int16Array(OMF); let e = 0;
+    for (let i = 0; i < OMF; i++) { const v = Math.max(-1, Math.min(1, f[i])); e += v * v; pcm[i] = v * 32767; }
+    const rms = Math.sqrt(e / OMF), loud = rms > Math.max(OM.noise * 2.5, 0.0025), s = OM.seg;
+    OM.noise = Math.max(0.0005, Math.min(0.02, OM.noise + (rms - OM.noise) * (rms < OM.noise ? 0.2 : s ? 0 : 0.004)));
+    OM.run = loud ? Math.min(8, OM.run + 1) : Math.max(0, OM.run - 1);
+    if (loud) OM.loudT = now;
+    if (s) { s.fr.push(pcm); s.sum += rms; }
+    else { OM.ring.push(pcm); if (OM.ring.length > 16) OM.ring.shift(); if (OM.run >= 3) omSeg(OM.ring, now); }
+    OM.last4.push(rms); if (OM.last4.length > 4) OM.last4.shift();
+    if (opts.barge && readLog.some(x => x.t0 && !x.t1)) {   // 폰이 소리 내어 읽는 중 — 그 소리보다 뚜렷이 큰 소리면 사람이 끼어든 것
+      const sm = OM.last4.reduce((a, b) => a + b, 0) / OM.last4.length;
+      if (OM.learn < 22) { OM.learn++; OM.ek = Math.max(OM.ek, sm); }          // 처음 0.7초는 폰 소리 크기를 잰다
+      else if (sm > Math.max(OM.ek * 1.45, OM.noise * 5, 0.006)) { if (++OM.hot >= 4 && !(OM.seg && (OM.seg.hold || OM.seg.barge))) omHot(now, sm); }
+      else { OM.hot = Math.max(0, OM.hot - 0.5); if (sm < OM.ek * 1.15) OM.ek = Math.max(OM.ek * 0.9985, sm); else if (!OM.hot) OM.ek *= 1.003; }
+    } else OM.hot = 0;
+    if (OM.seg && (reading() || now < lastReadAt + 700)) OM.seg.rd = true;
+    omPump();
+  }
+  function omSeg(fr, now) {                          // 새 토막(앞 0.5초를 붙여 첫소리가 잘리지 않게)
+    OM.ring = []; OM.seg = { sid: newId(), fr, sent: 0, t0: now - fr.length * 32, need: 480, rd: false, barge: false, sus: "", ref: null, sum: 0 };
+  }
+  function omHot(now, sm) {                          // 읽기를 바로 멈추고 듣는다. 말이 아니었으면 omUnhold 가 끊은 문장부터 다시 읽는다
+    const fr = (OM.seg ? OM.seg.fr : OM.ring).slice(-13);
+    OM.hot = 0; omSeg(fr, now); Object.assign(OM.seg, { rd: true, hold: now, sm, need: 420 }); omHold();
+  }
+  function omUnhold(s, end, tx) {
+    omNote("다시읽음", tx || "(소리)"); OM.ek = Math.max(OM.ek, s.sm); if (utt && !utt.fin) utt = null; sessInter = "";
+    omCut(s, end); omResume();
+  }
+  function omCut(s, from, open) {                    // from 번째 조각 앞은 버린다. open = 남은 소리로 바로 새 토막
+    const left = s.fr.slice(from), rd = s.rd; OM.seg = null; OM.ring = left.slice(-16);
+    if (open && left.length) { omSeg(left, Date.now()); OM.seg.rd = rd; }
+  }
+  function omHint() {                                // 받아쓰기에 참고로 줄 앞 답(「줄눈」 같은 낱말을 알아듣게). 폰 소리를 가르는 중에는 주지 않는다
+    const a = cur ? cur.messages.filter(m => m.role === "assistant" && m.text).slice(-2).map(m => plain(m.text)).join(" ") : "";
+    return a.replace(/\s+/g, " ").slice(-220) || undefined;
+  }
+  async function omPump() {
+    const s = OM.seg, now = Date.now();
+    if (!s || OM.flying || now < OM.retryAt || (s.fr.length - s.sent) * 32 < s.need) return;
+    const g = OM.gen, end = s.fr.length, buf = new Int16Array((end - s.sent) * OMF);
+    for (let i = s.sent; i < end; i++) buf.set(s.fr[i], (i - s.sent) * OMF);
+    OM.flying = true; let r = null;
+    try { r = (await tun("stt", { sid: s.sid, off: s.sent * OMF * 2, hint: s.rd && !s.barge ? undefined : omHint() }, new Uint8Array(buf.buffer), 6000)).o; } catch (e) {}
+    if (g !== OM.gen) return;
+    OM.flying = false;
+    if (!r || !r.ok) {
+      OM.retryAt = Date.now() + 400;
+      if (r && r.resend) { s.sent = 0; return; }
+      if (r && r.loading) { if (!OM.loadT) OM.loadT = now; if (now - OM.loadT > 25000) omFail("PC 준비가 늦음"); return; }
+      if (++OM.errs >= 3) omFail((r && r.error) || "연결이 끊김");
+      return;
+    }
+    OM.errs = OM.loadT = 0; OM.lat = Date.now() - now; OM.n++;
+    if (OM.seg !== s) return;
+    s.sent = end; omHeard(s, r, end);
+  }
+  // 폰이 읽은 글과 견주기 — 자모로 풀어 조금 잘못 들린 것도 폰 소리로 안다. 견주는 글은 그 토막과 겹쳐 읽은 문장만.
+  const jamo = s => { let o = ""; for (const c of s) { const k = c.charCodeAt(0) - 44032; o += k >= 0 && k < 11172 ? String.fromCharCode(0x1100 + (k / 588 | 0), 0x1161 + ((k % 588) / 28 | 0)) + (k % 28 ? String.fromCharCode(0x11a7 + k % 28) : "") : c; } return o; };
+  function omNear(ref, w) {
+    const p = jamo(w), n = p.length, max = n <= 4 ? 0 : n <= 6 ? 1 : Math.floor(n * 0.28);
+    if (ref.includes(p)) return true;
+    if (!max) return false;
+    let d = Array.from({ length: n + 1 }, (_, i) => i);
+    for (const c of ref) { let up = d[0]; for (let i = 1; i <= n; i++) { const v = Math.min(d[i] + 1, d[i - 1] + 1, up + (p[i - 1] === c ? 0 : 1)); up = d[i]; d[i] = v; } if (d[n] <= max) return true; }
+    return false;
+  }
+  function omRef(t0) {
+    const xs = readLog.filter(x => x.t0 && (!x.t1 || x.t1 >= t0 - 800)), nx = xs.some(x => !x.t1) ? null : readLog.find(x => !x.t0);
+    return jamo(normE(xs.concat(nx || []).map(x => x.t).join(" ")));
+  }
+  function omSplit(tx, ref, open) {                        // 앞쪽 폰 소리 | 뒤쪽 사람 말 — 가장 잘 갈리는 자리
+    const ws = tx.split(/\s+/).filter(Boolean), nw = ws.map(normE);
+    const kind = nw.map(w => w.length < 2 || /\d/.test(w) ? 0 : omNear(ref, w) ? -1 : 1);   // 0 = 안 가름(한 글자·숫자)
+    let best = 0, sc = 0, cur = kind.reduce((a, k, i) => a + (k > 0 ? nw[i].length : 0), 0); sc = cur;
+    kind.forEach((k, i) => { cur += k < 0 ? nw[i].length : k > 0 ? -nw[i].length : 0; if (cur > sc || (cur === sc && k < 0)) { sc = cur; best = i + 1; } });
+    let o = 0, n = 0, stop = false; for (let i = best; i < ws.length; i++) if (kind[i] > 0) {
+      if (STOPW.test(nw[i])) stop = true;
+      if (!open || i < ws.length - 1) { o += nw[i].length; n++; }   // open = 아직 말하는 중 — 마지막 낱말은 받아쓰기가 지어내기 쉬워 세지 않는다
+    }
+    return { text: ws.slice(best).join(" "), o, n, stop };
+  }
+  const omNote = (k, t) => { OM.log.push(k + ":" + t.slice(-40)); if (OM.log.length > 8) OM.log.shift(); };
+  function omHold() {                                // 읽기를 끊되, 잘못 들은 것이면 그 문장부터 다시 읽게 적어 둔다
+    OM.held = { rest: ttsQ.map(x => x.t), am: speakAm, spoken }; speakReset(); echoUntil = 0;
+  }
+  function omResume() {
+    const h = OM.held; OM.held = null;
+    if (!h || h.am !== speakAm || reading() || !h.rest.length) return;
+    ttsOn = true; spoken = h.spoken; for (const t of h.rest) say(t);
+    if (h.am) speakProgress(h.am.text || "", !h.am.pending);
+  }
+  function omHeard(s, r, end) {
+    const now = Date.now(), dur = end * 32;
+    if (ttsHold() || (busy && opts.listenBusy === false)) { omCut(s, end); return; }
+    const spEnd = now - (s.fr.length - end) * 32 - r.tail;   // 말이 끝난 시각
+    if (s.hold && !s.barge && (r.st < 0 || !r.text)) { if (dur > 1300) omUnhold(s, end, ""); else s.need = 200; return; }
+    if (r.st < 0 || !r.text) {                       // 말이 아님(잡음)
+      s.need = 300;
+      if (dur > 3000) { OM.noise = Math.max(OM.noise, Math.min(0.02, s.sum / s.fr.length)); omCut(s, end - 16); }
+      else if (now - OM.loudT > 700 && r.tail > 600) omCut(s, end);
+      return;
+    }
+    let tx = r.text;
+    if (s.rd) {
+      const ref = s.barge ? s.ref : omRef(s.t0), v = ref ? omSplit(tx, ref, !s.barge && r.tail < 200) : { text: tx, o: 9, n: 9 };
+      if (!s.barge) {
+        const sure = s.hold ? v.stop || spEnd - s.hold > 600 || (r.tail >= 200 && v.o >= 2)   // 폰이 조용해진 뒤에도 이어지는 말 = 사람 말
+          : !ref || v.stop || (r.tail >= 200 && r.lp > -0.9 && (v.o >= 4 || v.n >= 2 || (v.o >= 2 && s.sus)));   // 크기로 못 가른 때 — 한마디가 끝난 뒤 글자로(잘린 폰 소리는 받아쓰기가 지어내기 쉬움)
+        if (!sure && s.hold) { if (r.tail > 700) omUnhold(s, end, tx); else s.need = 160; return; }
+        if (!sure) {
+          s.sus = v.o >= 2; s.need = s.sus ? 160 : 300;
+          if (!s.sus && (dur > 3500 || r.tail > 500) && !(r.tail < 200 && omSplit(tx, ref).o)) { OM.echo++; echoN++; omNote("폰소리", tx); omCut(s, r.tail > 500 ? end : end - 47, true); }   // 폰 소리 — 마지막 1.5초만 남겨 이어 듣는다
+          else if (s.sus && r.tail > 1200) { omNote("모름", tx); omCut(s, end); }
+          return;
+        }
+        s.barge = true; s.ref = ref; s.bt = now; bargeN++; bargeMs = Math.max(0, now - (s.t0 + r.st));
+        omNote("끊음", tx); if (reading()) omHold();
+      }
+      tx = v.o ? v.text : s.hold && spEnd - s.hold > 600 ? tx : "";   // 답에 있는 낱말로 말해도 폰이 멈춘 뒤의 말이면 받는다
+      if (!tx) {                                     // 더 듣고 보니 모두 폰 소리였다 — 조용해지면 끊었던 문장부터 다시 읽는다
+        sessInter = "";
+        if (r.tail > 700) { omNote("다시읽음", r.text); if (utt && !utt.fin) utt = null; omCut(s, end); omResume(); }
+        return;
+      }
+    }
+    if (!utt) { utt = newUtt(); utt.t0 = s.t0 + r.st; }
+    if (s.barge) utt.barge = true;
+    sessInter = tx; vIdleT = now; lastAct = now - (s.fr.length - end) * 32 - r.tail;
+    const g = endGap(uttText());
+    if (r.tail >= g) {
+      const u = utt; u.fin = uttText(); utt = null; sessInter = ""; omCut(s, end, OM.run >= 3);
+      OM.held = null;
+      vtNext = "o=1 w=" + (now - lastAct) + " g=" + g + " l=" + OM.lat + " k=" + (r.took || 0) + " a=" + OM.ec + " n=" + bargeN + " m=" + bargeMs + " e=" + echoN + " c=" + ttsCutN + " t=" + ttsLag;
+      bargeMs = ttsLag = 0; dispatchUtt(u);
+    } else {
+      s.need = Math.max(96, Math.min(300, g - r.tail));
+      if (dur > 24000) { utt.fin = uttText(); sessInter = ""; omCut(s, end, true); }   // 아주 긴 말 — 여기까지 받아 두고 이어 듣는다
+    }
+    vShow();
+  }
   function wantListen() {
-    if (!rec || document.visibilityState !== "visible" || ttsHold()) return false;
+    if (OM.on || !rec || document.visibilityState !== "visible" || ttsHold()) return false;
     if (single) return !busy;
     return voiceMode && !vPaused && (!busy || opts.listenBusy !== false);
   }
@@ -2144,9 +2341,11 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     try { rec.abort(); } catch (e) {}
   }
   function vTick() {
-    const now = Date.now();
+    const now = Date.now(); omManage();
     if (starting && now - startAt > 6000) { starting = false; try { rec.abort(); } catch (e) {} }   // 시작이 걸린 채 멈춤 — 다시
-    if (utt || sessFin || sessInter) {               // 1) 말이 끝났나 — 「말 끝 기다리기」 동안 새 말이 없으면 보낸다
+    if (OM.on) {                                     // 12-22c: 말 끝은 omHeard 가 가른다. 여기는 PC 답이 끊겼을 때만
+      if (uttActive() && now - lastAct > endGap(uttText()) + 5000) { OM.seg = null; finishUttNow(); }
+    } else if (utt || sessFin || sessInter) {        // 1) 말이 끝났나 — 「말 끝 기다리기」 동안 새 말이 없으면 보낸다
       const quiet = now - lastAct, g = endGap(uttText());
       if (quiet >= g && sessInter && !stopAt && listening) { stopAt = now; try { rec.stop(); } catch (e) {} }   // 조용한데 아직 확정 전 — 바로 확정시킨다
       else if (quiet >= g && (!sessInter || now - stopAt >= 900)) {
@@ -2178,6 +2377,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   const startClock = () => { if (!vClockT) vClockT = setInterval(vTick, 150); };
   function finishUttNow() {                         // 「말 끝」을 눌렀다 — 기다리지 않고 바로 보낸다
     if (sessFin || sessInter) { if (!utt) utt = newUtt(); utt.fin = joinT(utt.fin, sessFin, sessInter); sessFin = sessInter = ""; abortRec(); }
+    if (OM.on) OM.seg = null;
     if (!utt) return;
     const u = utt; utt = null; dispatchUtt(u);
   }
@@ -2187,6 +2387,11 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     if (!q) { vShow(); return; }
     u.q = q;
     if (RUN.size && FILLER.test(q)) { vShow(); return; }                // 12-16a: 답을 만드는 중의 「네·응」 = 맞장구 — 새 질문이 아님
+    const nq = normE(q), same = t => { const x = normE(t); return nq.length >= 4 && (x === nq || x.endsWith(nq)); };
+    if (!u.barge && ((busy && same(busy.um.text)) || (vNext && same(vNext.q)))) {   // 12-22c: 답이 늦어 같은 말을 또 함 — 만들던 답을 버리고 처음부터 다시 묻지 않는다
+      toast("들었어요 — 답을 만들고 있어요", 2500); vShow(); return;
+    }
+    if (voiceMode) { try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} }   // 말을 받았다는 표시
     if (vNext && (vNext.kind === "merge" || vNext.kind === "lock")) {   // 합쳐 다시 묻기(또는 보내기 준비)를 기다리는 중 — 거기에 더한다
       vNext.q = joinT(vNext.q, q); if (vNext.add != null) vNext.add = joinT(vNext.add, q);
       speakReset(); vShow(); return;
@@ -2277,7 +2482,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     startClock(); vTick();
   }
   function vShow() {
-    const live = uttText(), lis = listening || starting;
+    const live = uttText(), lis = listening || starting || OM.live;
     const h = voiceMode ? "" : single ? "🎤 " + (live || "듣는 중… 말이 끝나면 보내요(멈칫해도 이어 들어요)") : "";
     if ($("heard").textContent !== h) $("heard").textContent = h;
     setSendBtn();
@@ -2304,14 +2509,15 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     $("vtxt").dataset.s = s;
   }
   function voiceOn() {
-    if (!rec) { toast("이 브라우저는 말 알아듣기가 안 돼요"); return; }
+    if (!rec && !omWanted()) { toast("이 브라우저는 말 알아듣기가 안 돼요"); return; }
+    ls.set("eye2-voice", String(Date.now())); OM.bad = 0;
     if (single) { single = false; abortRec(); }
     voiceMode = true; vPaused = false; fastFails = 0; resumeAt = 0; vIdleT = Date.now();
     $("row").hidden = true; $("vbar").hidden = false; $("bVoice").classList.add("on");
     startClock(); vTick();
   }
   function voiceOff() {                             // 보내려고 기다리던 말(⏳·↩)은 그대로 보낸다 — 말하던 중인 것만 버린다
-    voiceMode = false; vPaused = false; utt = null; sessFin = sessInter = "";
+    voiceMode = false; vPaused = false; omStop(); utt = null; sessFin = sessInter = "";
     $("row").hidden = false; $("vbar").hidden = true; $("bVoice").classList.remove("on");
     abortRec(); vTick();
   }
@@ -2830,7 +3036,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     openSheet("sSet");
     $("acct").value = opts.account; $("speak").value = opts.speak; $("rate").value = opts.rate; $("rateV").textContent = (+opts.rate).toFixed(2) + "배";
     $("autoL").checked = !!opts.autoListen; $("camStart").checked = !!opts.camStart; $("theme").value = opts.theme;
-    $("vGap").value = String(gapMs()); $("listenBusy").checked = opts.listenBusy !== false; $("barge").checked = opts.barge !== false;
+    $("vGap").value = String(gapMs()); $("listenBusy").checked = opts.listenBusy !== false; $("barge").checked = opts.barge !== false; $("openMic").checked = opts.openMic !== false;
     $("pcOn").checked = !!opts.pc; $("pcOn").disabled = !pcAvail;
     const ctlInfo = () => {
       $("ctlManual").disabled = !ctlAvail;
@@ -2870,6 +3076,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   $("autoL").onchange = () => { opts.autoListen = $("autoL").checked; saveOpts(); };
   $("vGap").onchange = () => { opts.vGap = +$("vGap").value; saveOpts(); };
   $("listenBusy").onchange = () => { opts.listenBusy = $("listenBusy").checked; saveOpts(); vTick(); };
+  $("openMic").onchange = () => { opts.openMic = $("openMic").checked; saveOpts(); OM.bad = 0; if (!opts.openMic && OM.on) omStop(); vTick(); };
   $("barge").onchange = () => { opts.barge = $("barge").checked; saveOpts(); vTick(); };
   $("camStart").onchange = () => { opts.camStart = $("camStart").checked; saveOpts(); };
   $("theme").onchange = () => { opts.theme = $("theme").value; saveOpts(); applyTheme(); };
@@ -2952,6 +3159,8 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     if (!busy && cur && !cur.incog && cur.messages.some(m => m.pending)) syncConv();
   });
 
+  document.addEventListener("visibilitychange", () => { if (voiceMode) vTick(); });   // 12-22c: 화면을 벗어나면 마이크를 닫고, 돌아오면 다시 연다
+
   // ---------- 시작 ----------
   async function boot() {
     applyTheme(); renderChip(); renderToggles(); setSendBtn(); setMode("none"); renderPcBits();
@@ -3006,6 +3215,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
         sheets: NAV_SHEETS.filter(id => $(id).classList.contains("on")) },
       pw: { dPw: !$("dPw").hidden, open: pwOpen.size, cards: document.querySelectorAll(".pwc").length,
         shown: document.querySelectorAll(".pwc .pv").length },   // 12-15a 시험용(값은 넣지 않음)
+      om: { on: OM.on, live: OM.live, n: OM.n, lat: OM.lat, echo: OM.echo, ek: OM.ek, seg: OM.seg ? OM.seg.fr.length : 0, noise: OM.noise, log: OM.log.slice() },
       voice: { on: voiceMode, single, lis: listening, starting, live: uttText(), next: vNext ? { kind: vNext.kind, q: vNext.q } : null,
         paused: vPaused, gap: gapMs(), fast: fastFails, hold: ttsHold(), lock: sendLock, vtxt: $("vtxt").textContent, vnext: $("vnext").hidden ? "" : $("vnext").textContent,
         run: RUN.size, reading: reading(), barge: opts.barge !== false, echoN, bargeN, cut: ttsCutN, speak: speakAm ? speakAm.id : null } }),   // 12-15b·12-16a 시험용
