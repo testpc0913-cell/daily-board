@@ -485,8 +485,8 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   <div class="sw"><div>답 읽어 주기</div><select id="speak"><option value="voice">말로 물었을 때만</option><option value="always">항상</option><option value="never">안 함</option></select></div>
   <div class="sw"><div>읽는 빠르기 <small id="rateV"></small></div><input type="range" id="rate" min="0.7" max="1.6" step="0.05" style="width:45%"></div>
   <div class="sw"><div>음성 대화 모드에서 답 뒤에 바로 이어 듣기</div><input type="checkbox" id="autoL"></div>
-  <div class="sw"><div>말 끝 기다리기<small>말을 멈춘 뒤 이만큼 조용하면 보내요. 보낸 뒤 답 글이 나오기 전에 이어 말하면 앞 말과 합쳐 다시 물어요</small></div><select id="vGap"><option value="700">짧게 0.7초</option><option value="1200">보통 1.2초</option><option value="2000">길게 2초</option><option value="3000">아주 길게 3초</option></select></div>
-  <div class="sw"><div>답을 만드는 동안에도 듣기<small>음성 대화 모드에서 준비·생각하는 중에도 말을 들어요. 답 글이 나온 뒤에 한 말은 앞 답을 기다리지 않고 바로 따로 물어요(PC 제어 일은 끝난 뒤에)</small></div><input type="checkbox" id="listenBusy"></div>
+  <div class="sw"><div>말 끝 기다리기<small>마지막 말소리 뒤 이만큼 조용하면 보내요(「~요·~까·~줘」처럼 끝난 말은 조금 빨리, 「~는·~고」처럼 덜 끝난 말은 조금 더 기다려요). 보낸 뒤 답 글이 나오기 전에 이어 말하면 앞 말과 합쳐 다시 물어요</small></div><select id="vGap"><option value="700">짧게 0.7초</option><option value="1200">보통 1.2초</option><option value="2000">길게 2초</option><option value="3000">아주 길게 3초</option></select></div>
+  <div class="sw"><div>답을 만드는 동안에도 듣기<small>음성 대화 모드에서 준비·생각하는 중에도 말을 들어요. 답 글이 나온 뒤에 한 말은 앞 답을 기다리지 않고 바로 따로 물어요(도는 PC 제어 일에는 바로 이어 전해요)</small></div><input type="checkbox" id="listenBusy"></div>
   <div class="sw"><div>읽는 동안에도 듣기<small>폰이 답을 소리 내어 읽는 중에도 들어요. 말하면 읽기를 끊고 그 말을 받아요(폰 소리는 걸러요). 읽는 소리를 제 말로 자꾸 알아들으면 꺼 주세요</small></div><input type="checkbox" id="barge"></div>
   <h4>카메라</h4>
   <div class="sw"><div>앱을 열면 카메라 켜기</div><input type="checkbox" id="camStart"></div>
@@ -537,7 +537,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-22a";
+  const APPVER = "2026-12-22b";
   const INJV = "2026-12-22a";                        // 12-22: 이 판부터의 중계가 도는 PC 일에 이어 말하기(inject)를 앎
   const PWV = "2026-12-15a";                         // 12-15a: 이 판부터의 중계가 비밀번호 보기(pw·pwlist)를 앎
   const pwOpen = new Set();                          // 12-15a: 지금 값이 보이는 비밀번호 카드의 「지우기」 함수들
@@ -923,6 +923,9 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   // ttsQ = 아직 다 읽지 않은 글(차례대로). 우리가 끊지 않았는데(읽기 번호 그대로) 듣는 중에 읽기가 「끊김」 오류로 끝나면 — 듣기가 읽기를
   // 끊는 폰으로 보고 [추정] ttsCut 이 「읽는 동안에도 듣기」를 끄고(설정에 남김·알림) 끊긴 글부터 다시 읽는다. 다시 읽다 또 끊기면 그만(되풀이 막기).
   let echoTxt = "", echoUntil = 0, ttsGen = 0, lastReadAt = 0, ttsQ = [], ttsCutN = 0, ttsAgainAt = 0, ttsLater = null;
+  // 12-22b: 읽은 글마다 언제 읽기 시작·끝났나 — 메아리는 지금 듣기와 겹쳐 읽은 글하고만 견준다. sentAt·ttsLag = 보냄 → 첫 소리(기록용)
+  let readLog = [], sentAt = 0, ttsLag = 0;
+  const readEnd = () => { const n = Date.now(); readLog = readLog.filter(x => x.t0); for (const x of readLog) if (!x.t1) x.t1 = n; };
   const TTS_CUT = /^(interrupted|canceled|audio-busy|audio-hardware)$/;
   function say(t, again) {
     if (!window.speechSynthesis || !t || !t.trim()) return;
@@ -934,9 +937,9 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     const vs = speechSynthesis.getVoices().filter(v => /^ko/i.test(v.lang));
     if (vs.length) u.voice = vs.find(v => /google/i.test(v.name)) || vs[0];
     const g = ttsGen, it = { t: t.trim(), t0: 0, rec: false, again: !!again };
-    ttsQ.push(it);
-    const after = () => { echoUntil = Math.max(echoUntil, Date.now() + 1500); lastReadAt = Date.now(); };
-    u.onstart = () => { if (g !== ttsGen) return; it.t0 = Date.now(); if (listening || starting) it.rec = true; };
+    ttsQ.push(it); readLog.push(it); if (readLog.length > 80) readLog.shift();
+    const after = () => { it.t1 = Date.now(); if (!it.t0) it.t0 = it.t1; echoUntil = Math.max(echoUntil, Date.now() + 1500); lastReadAt = Date.now(); };
+    u.onstart = () => { if (g !== ttsGen) return; it.t0 = Date.now(); if (sentAt) { ttsLag = it.t0 - sentAt; sentAt = 0; } if (listening || starting) it.rec = true; };
     u.onend = () => { if (g !== ttsGen) return; after(); ttsQ = ttsQ.filter(x => x !== it); };
     u.onerror = e => {
       if (g !== ttsGen) return;                      // 우리가 끊은 읽기(speakReset·ttsCut) — 늦게 온 신호
@@ -952,14 +955,14 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     ttsQ = [];
     if (it.again || !opts.barge) return;
     opts.barge = false; saveOpts();
-    ttsGen++; try { speechSynthesis.cancel(); } catch (e) {}   // 줄 서 있던 읽기는 버리고(늦은 신호는 번호로 무시) 아래에서 다시 읽는다
+    readEnd(); ttsGen++; try { speechSynthesis.cancel(); } catch (e) {}   // 줄 서 있던 읽기는 버리고(늦은 신호는 번호로 무시) 아래에서 다시 읽는다
     abortRec();
     const g2 = ttsGen; ttsAgainAt = Date.now() + 700; ttsLater = [];
     toast("이 폰은 듣는 중에 읽으면 읽기가 끊겨요 — 「읽는 동안에도 듣기」를 끄고 이어 읽을게요(설정에서 다시 켤 수 있어요)", 6000);
     setTimeout(() => { const later = ttsLater || []; ttsLater = null; if (g2 === ttsGen) for (const t of rest.concat(later)) say(t, true); }, 400);
   }
   function speakReset() {
-    spoken = 0; ttsOn = false; ttsGen++; ttsQ = []; ttsAgainAt = 0; ttsLater = null;
+    readEnd(); spoken = 0; ttsOn = false; ttsGen++; ttsQ = []; ttsAgainAt = 0; ttsLater = null;
     const S = window.speechSynthesis;
     if (S) { if (S.speaking || S.pending) { echoUntil = Math.max(echoUntil, Date.now() + 900); lastReadAt = Date.now(); } S.cancel(); }
   }
@@ -969,7 +972,11 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     let cut = -1;
     if (final) cut = rest.length;
     else { SENT.lastIndex = 0; let m; while ((m = SENT.exec(rest))) { const c = m.index + m[0].length; if (m[0] !== "," || c >= 14) cut = c; } }
-    if (cut > 0) { spoken += cut; say(rest.slice(0, cut)); }
+    if (cut > 0) {                                   // 12-22b: 문장마다 따로 읽는다 — 어디까지 읽었는지 알아야 안 읽은 문장에 나온 낱말로 끼어들어도 사람 말로 안다
+      spoken += cut; let b = "";
+      for (const s of rest.slice(0, cut).split(/(?<=[^\d\s][.?!…]["'」』)]?)\s+|\n+/)) { b = b ? b + " " + s : s; if (b.trim().length >= 10) { say(b); b = ""; } }
+      say(b);
+    }
   }
   const wantSpeak = voice => opts.speak === "always" || (opts.speak === "voice" && voice);
   function speakAll(text) { speakReset(); ttsOn = true; speakProgress(text, true); }
@@ -1869,7 +1876,9 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
       model: opts.model, think: opts.think || undefined, web: opts.web, deep: (!ctl && (o.deep || deepNext)) || undefined,
       voice: !!o.voice, account: opts.account, trunc: o.trunc || undefined,
       pc: pcFor(cur) ? 1 : undefined, pcs: cur.pcs ? cur.pcs.sid : undefined, pcn: cur.pcs ? cur.pcs.name : undefined,
+      vt: o.voice && vtNext ? vtNext : undefined,   // 12-22b: 말 멈춤 → 보냄 등 걸린 시간(숫자만 — PC 기록에 남겨 늦은 까닭을 본다)
       ctl: ctl ? 1 : undefined, pm: ctl && opts.ctlManual ? "manual" : undefined };
+    vtNext = ""; sentAt = o.voice ? Date.now() : 0;
     if (req.deep) am.status = "리서치 시작 — 몇 분 걸려요";
     deepNext = false; renderToggles();
     const b = { jid, am, um, voice: !!o.voice, cid: cur.id, ctl, deep: !!req.deep };
@@ -2013,16 +2022,48 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   let sessOverlap = false, wasRd = false;
   const echoOn = () => !!opts.barge && !single && (reading() || (sessOverlap && Date.now() < echoUntil));
   const normE = s => String(s || "").toLowerCase().replace(/[\s.,!?…·~"'“”‘’「」『』()[\]{}:;\-—–]/g, "");
-  function echoJudge(t) {                           // 들린 말의 낱말이 거의 다 폰이 읽은(읽을) 글에 있으면 = 폰 소리
-    const ref = normE(echoTxt + " " + (speakAm ? plain(speakAm.text || "") : ""));
-    let tot = 0, other = 0, lead = 0, inLead = true;
-    for (const w of String(t || "").split(/\s+/).map(normE).filter(Boolean)) {
-      if (/\d/.test(w)) continue;                    // 숫자 낱말은 가르지 않는다(읽기는 「이천이십육」, 받아쓰기는 「2026」처럼 달라서)
-      const hit = ref.includes(w);
-      tot += w.length; if (!hit) other += w.length;
-      if (inLead && hit) lead++; else inLead = false;
+  // ★12-22b(사용자 「내 목소리를 인식하는게 조금 늦는거 같아 … 대답하는 도중에 내가 음성으로 끼어들면 인식이 늦는거 같아」):
+  // · 말 끝은 「확정」이 온 때가 아니라 마지막으로 새 글자가 들린 때부터 센다. 조용한데 확정이 안 오면 stop() 으로 바로 확정시킨다(전엔 3.5초 기다림).
+  // · 끼어들기는 이 듣기에서 폰 소리로 본 낱말 뒤의 것만 본다(전엔 들린 말 전체의 34% — 폰 소리가 많이 섞일수록 오래 말해야 끊겼다).
+  //   견주는 글도 지금 듣기와 겹쳐 읽은 글만(전엔 아직 안 읽은 답 글까지). 「잠깐·그만·아니」는 바로 끊는다.
+  let sessTx = "", stopAt = 0, rawFin = "", rawInter = "", runT = 0, finLag = 0, bargeMs = 0, recEndT = 0, recGap = 0, vtNext = "";
+  const HOLD = /((?:^|\s)다|은|는|을|를|의|와|과|랑|고|며|면|서|도|로|만|에|게|한테|부터|까지|처럼|보다|[으하러이보되거있없았었오가]니까|데|그럼|직접|지금|좀|더|또|다시|이|가)$/;
+  const DONE = /(요|까|죠|다|줘|봐|돼|어|야|네|[했하있맞었았되]니|[할볼갈줄]래|[하했이았었겠거맞되]지|[하가보]자)$/;
+  function endGap(t) {                              // 말 끝 기다리기 — 끝난 말은 조금 짧게, 덜 끝난 말은 조금 길게(「길게」를 고른 사람은 그대로)
+    const g = gapMs(), s = String(t || "").replace(/[\s.,!?…~]+$/, "");
+    return g > 1200 ? g : HOLD.test(s) ? Math.round(g * 1.3) : DONE.test(s) ? Math.max(600, Math.round(g * 0.7)) : g;
+  }
+  const STOPW = /^(잠깐|잠깐만|잠깐만요|잠시만|잠시만요|잠시|뭐라고|왜요|아닌데|그만|그만해|멈춰|멈춰봐|스톱|스탑|아니|아니야|아니요|됐어|조용히|클로드|클로드야)$/;
+  function echoRef() {
+    const xs = readLog.filter(x => x.t0 && (!x.t1 || x.t1 >= sessT0 - 2000)), nx = xs.some(x => !x.t1) ? null : readLog.find(x => !x.t0);   // 문장 사이일 때만 다음 문장도
+    if (!xs.length) return normE(echoTxt + " " + (speakAm ? plain(speakAm.text || "") : ""));   // 읽기 시작 신호를 안 주는 폰 — 전처럼
+    return normE(xs.concat(nx || []).map(x => x.t).join(" "));
+  }
+  function heardIn(ref, w) {                        // 폰이 읽은 낱말인가(긴 낱말은 받아쓰기가 조금 달라도)
+    if (ref.includes(w)) return true;
+    if (w.length < 4) return false;
+    let k = 0; for (let i = 0; i < w.length - 1; i++) if (ref.includes(w.slice(i, i + 2))) k++;
+    return k >= (w.length - 1) * 0.6;
+  }
+  function bargeJudge(all, last) {                  // 사람이 끼어들었나. 아니면 false(폰 소리거나 아직 모름 — runT 가 있으면 0.4초 뒤 다시 본다)
+    const ws = all.split(/\s+/).filter(Boolean).map(normE), ref = echoRef();
+    sessEchoW = Math.min(sessEchoW, ws.length);
+    for (;;) {
+      let tot = 0, other = 0, nw = 0, hit = -1, stop = false;
+      for (let i = sessEchoW; i < ws.length; i++) {
+        const w = ws[i];
+        if (w.length < 2 || /\d/.test(w)) continue;   // 한 글자·숫자 낱말은 가르지 않는다(읽기는 「이천이십육」, 받아쓰기는 「2026」)
+        tot += w.length;
+        if (heardIn(ref, w)) hit = i; else { other += w.length; nw++; if (STOPW.test(w)) stop = true; }
+      }
+      if (other < 2 || (other < tot * 0.34 && !stop)) {
+        if (hit < 0) { runT = 0; return false; }
+        if (!sessEcho) { sessEcho = true; echoN++; }
+        sessEchoW = hit + 1; if (!other) runT = 0; continue;   // 여기까지는 폰 소리 — 그 뒤만 다시 본다
+      }
+      if (!runT) runT = Date.now();
+      return stop || (last && (!sessEcho || other >= 4 || nw >= 2)) || (other >= 4 && (nw >= 2 || Date.now() - runT >= 400));
     }
-    return { echo: other < 2 || other < tot * 0.34, other, lead };
   }
   const cutWords = (s, n) => { const w = String(s || "").trim().split(/\s+/).filter(Boolean); return [w.slice(n).join(" "), Math.max(0, n - w.length)]; };
   const FILLER = /^(응|으응|어|음|흠|네|넵|넹|예|아|웅|엉)[.!?~…\s]*$/;
@@ -2034,32 +2075,37 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     if (!SR) return;
     rec = new SR(); rec.lang = "ko-KR"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
     rec.onstart = () => { starting = false; listening = true; sessT0 = Date.now(); sessGot = false; sessFin = sessInter = ""; sessEcho = sessBarge = false; sessEchoW = sessCut = 0; sessOverlap = reading();
+      sessTx = rawFin = rawInter = ""; stopAt = runT = 0; if (recEndT) recGap = sessT0 - recEndT;
       for (const x of ttsQ) if (x.t0) x.rec = true;  // 읽는 중에 듣기가 켜짐(끊김을 가를 때 씀)
       vShow(); };
-    rec.onspeechstart = () => { if (!sessIgnore && !echoOn()) lastAct = Date.now(); };   // 폰이 읽는 중엔 그 소리에도 울리므로 쓰지 않는다
+    rec.onspeechstart = () => { if (!sessIgnore && !echoOn()) lastAct = Math.max(lastAct, Date.now() - Math.max(0, endGap(uttText()) - 700)); };   // 소리만 남 — 글자가 올 틈(0.7초)만 준다   // 폰이 읽는 중엔 그 소리에도 울리므로 쓰지 않는다
     rec.onresult = e => {
       if (sessIgnore) return;
       let fin = "", inter = "";
       for (let i = 0; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) fin += r[0].transcript; else inter += r[0].transcript; }
-      fin = fin.trim(); inter = inter.trim();
-      if (!sessBarge && (echoOn() || sessEcho)) {    // 12-16a: 폰이 읽는 중(또는 막 끝남·이 듣기에 메아리가 있었음) — 폰 소리면 버리고, 사람 말이면 읽기를 끊고 받는다
-        const all = joinT(fin, inter), v = echoJudge(all);
-        if (v.echo) {                                // 메아리 — 버린다(이 듣기에서 몇 낱말이 메아리였는지 적어 둔다)
-          if (!sessEcho) { sessEcho = true; echoN++; }
-          sessEchoW = all.split(/\s+/).filter(Boolean).length; sessFin = sessInter = ""; return;
-        }
-        if (v.other < 4 && !fin) { sessFin = sessInter = ""; return; }   // 아직 가르기엔 짧은 중간 결과 — 더 들어 본다
-        sessBarge = true; sessCut = sessEcho ? Math.min(sessEchoW, v.lead) : 0; bargeN++;   // 앞에서 메아리로 본 낱말만 뗀다
+      rawFin = fin.trim(); rawInter = inter.trim(); takeHeard(false);
+    };
+    function takeHeard(last) {
+      let fin = rawFin, inter = rawInter;
+      if (!sessBarge && (echoOn() || sessEcho || runT)) {   // 12-16a: 폰이 읽는 중(또는 막 끝남·이 듣기에 메아리가 있었음) — 폰 소리면 버리고, 사람 말이면 읽기를 끊고 받는다
+        if (!bargeJudge(joinT(fin, inter), last || (!!fin && !inter))) { sessFin = sessInter = ""; return; }
+        sessBarge = true; sessCut = sessEchoW; bargeN++; bargeMs = Date.now() - runT; runT = 0;   // 앞에서 메아리로 본 낱말만 뗀다
         if (reading()) speakReset();
         echoUntil = 0;                               // 읽기를 끊었다 — 이 뒤로 들리는 것은 사람 말
       }
       if (sessCut) { let k; [fin, k] = cutWords(fin, sessCut); [inter] = cutWords(inter, k); }   // 앞에 섞인 폰 소리 낱말은 뺀다
       sessFin = fin; sessInter = inter;
       if (!sessFin && !sessInter) return;
-      sessGot = true; fastFails = 0; lastAct = vIdleT = Date.now();
+      const now = Date.now(), tx = normE(fin + inter), grew = tx.length > sessTx.length;
+      if (fin && !inter && sessTx) finLag = now - lastAct;
+      if (tx !== sessTx && !stopAt) {                // 새 글자가 들린 때만 — 확정은 말이 끝나고 한참 뒤에 오므로 그때부터 다시 세지 않는다
+        if (inter || !fin) lastAct = now; else if (grew) lastAct = Math.max(lastAct, now - 500);
+      }
+      sessTx = tx; sessGot = true; fastFails = 0; vIdleT = now;
       if (!utt) utt = newUtt();
       vShow();
-    };
+    }
+    rec.take = takeHeard;
     rec.onerror = e => {
       const er = e.error;
       if (er === "not-allowed" || er === "service-not-allowed") { toast("마이크가 막혀 있어요 — 주소창 왼쪽 표시를 눌러 마이크를 허용해 주세요", 6000); single = false; voiceOff(); }
@@ -2072,11 +2118,12 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     };
     rec.onend = () => {
       const quick = !sessGot && !sessAborted && Date.now() - startAt < 900, heard = sessGot;   // 시작하자마자 끝남(onstart 없이 끝난 것도)
-      listening = starting = false;
+      if (!sessIgnore && runT && !sessBarge && (rawFin || rawInter)) takeHeard(true);   // 가르기 전에 듣기가 끝남 — 폰 소리가 아닌 말이면 살린다
+      listening = starting = false; recEndT = Date.now(); runT = 0;
       if (!sessIgnore && (sessFin || sessInter)) { if (!utt) utt = newUtt(); utt.fin = joinT(utt.fin, sessFin, sessInter); }
       sessFin = sessInter = ""; sessIgnore = sessAborted = false;
       if (!quick) fastFails = 0;
-      else if (++fastFails >= 3) resumeAt = Math.max(resumeAt, Date.now() + Math.min(8000, 500 * 2 ** Math.min(fastFails - 3, 4)));   // 자꾸 바로 끝나면 쉬었다가
+      else if (++fastFails >= 3) resumeAt = Math.max(resumeAt, Date.now() + Math.min(voiceMode ? 2000 : 8000, 500 * 2 ** Math.min(fastFails - 3, 4)));   // 자꾸 바로 끝나면 쉬었다가
       if (single && !utt && !heard) { single = false; toast("말소리를 듣지 못했어요"); }
       vTick();                                       // 곧바로 다시 듣기(말 사이를 놓치지 않게)
     };
@@ -2100,8 +2147,11 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     const now = Date.now();
     if (starting && now - startAt > 6000) { starting = false; try { rec.abort(); } catch (e) {} }   // 시작이 걸린 채 멈춤 — 다시
     if (utt || sessFin || sessInter) {               // 1) 말이 끝났나 — 「말 끝 기다리기」 동안 새 말이 없으면 보낸다
-      const quiet = now - lastAct, g = gapMs();
-      if (quiet >= g && (!sessInter || quiet >= Math.max(3500, 2 * g))) {
+      const quiet = now - lastAct, g = endGap(uttText());
+      if (quiet >= g && sessInter && !stopAt && listening) { stopAt = now; try { rec.stop(); } catch (e) {} }   // 조용한데 아직 확정 전 — 바로 확정시킨다
+      else if (quiet >= g && (!sessInter || now - stopAt >= 900)) {
+        vtNext = "w=" + quiet + " g=" + g + " f=" + finLag + " s=" + (stopAt ? now - stopAt : 0) + " b=" + (opts.barge ? 1 : 0) + " c=" + ttsCutN +
+          " n=" + bargeN + " m=" + bargeMs + " e=" + echoN + " r=" + recGap + " t=" + ttsLag; finLag = bargeMs = ttsLag = 0;
         if (sessFin || sessInter) {                  // 확정 뒤에도 끝나지 않거나 멈춘 세션 — 그 말까지 담고 끊는다(곧바로 새로 듣는다)
           if (!utt) utt = newUtt();
           utt.fin = joinT(utt.fin, sessFin, sessInter); sessFin = sessInter = "";
@@ -2110,10 +2160,11 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
         const u = utt; utt = null; dispatchUtt(u);
       }
     }
+    if (runT && !sessBarge && listening && now - runT >= 400) rec.take(false);   // 폰 소리가 아닌 듯한 말이 이어짐 — 새 결과를 기다리지 않고 다시 본다
     if (vNext && !sendLock) fireNext();              // 기다리던 말(↩·⏳)을 보낼 때가 됐나
     const rd = reading();
     if (rd) { lastReadAt = now; if (listening) sessOverlap = true; }
-    else if (wasRd && listening && sessOverlap && !sessBarge && !sessFin && !sessInter) abortRec();   // 읽기가 막 끝남 — 폰 소리가 섞였을 듣기는 끊고 새로
+    else if (wasRd && listening && sessOverlap && !sessBarge && !sessFin && !sessInter && !(runT && now - runT < 1500)) abortRec();   // 읽기가 막 끝남 — 폰 소리가 섞였을 듣기는 끊고 새로
     wasRd = rd;
     const want = wantListen();                       // 2) 들어야 하나
     if (want && !listening && !starting && now >= resumeAt) startRec();
