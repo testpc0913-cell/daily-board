@@ -38,6 +38,7 @@
      12-22a 도는 PC 일에 바로 이어 말하기(사용자 「내 말은 항상 들어야 하고, 작업중이더라도 내말을 인식하면서 시시때때 대응을 해야해」 →
      「모두 진행하자」): PC 제어 일이 도는 중에 말하거나 써서 보내면 ⏳ 로 기다리지 않고 그 일에 바로 전한다(답 안에 「📱 이어 말함」 줄).
      보기 창에서도 폰에서 시킨 일이 도는 중에 보낼 수 있다. 「PC 세션」 목록 아래에 꺼진 대화를 흐리게(보기만). 모델 글 Opus 5.6·Sonnet 5.6.
+     12-23a(화면만): 기본 모델 Sonnet 5.6 low → Opus 5.6 high(사용자 「전부 opus 5.6 high 로 변경하자」). 저장된 선택도 한 번 바꾼다.
      허용한 기기만: 기기 열쇠(ECDSA, IndexedDB, 꺼낼 수 없음)로 요청마다 서명 — 처음 쓰는 기기는 PC 에서 허용해야 한다.
      길 ① 바로 연결: PC 의 Cloudflare 무료 터널(주소는 eye-relay 가지 tun.bin, 암호화)로 바로 묻고 답을 흘려 받는다.
      길 ② GitHub: 터널이 안 될 때 — 요청을 eye-relay 가지 req/ 에 올리고 res/ 에서 답을 받는다(느림).
@@ -358,7 +359,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   <header>
     <button class="ib" id="bMenu" aria-label="대화 목록"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
     <button id="ttl"><span id="incogTag" hidden>시크릿</span><span id="ctlTag" hidden>🖥 PC 제어</span><span id="pcsTag" hidden></span><span id="ttlT">새 대화</span></button>
-    <button id="chip" aria-label="모델 고르기"><i id="dot"></i><span id="chipT">Sonnet 5.6</span></button>
+    <button id="chip" aria-label="모델 고르기"><i id="dot"></i><span id="chipT">Opus 5.6</span></button>
     <button class="ib" id="bCam" aria-label="카메라"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg></button>
     <button class="ib" id="bNew" aria-label="새 대화"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
   </header>
@@ -538,7 +539,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-22e";
+  const APPVER = "2026-12-23a";
   const INJV = "2026-12-22a";                        // 12-22: 이 판부터의 중계가 도는 PC 일에 이어 말하기(inject)를 앎
   const PWV = "2026-12-15a";                         // 12-15a: 이 판부터의 중계가 비밀번호 보기(pw·pwlist)를 앎
   const pwOpen = new Set();                          // 12-15a: 지금 값이 보이는 비밀번호 카드의 「지우기」 함수들
@@ -558,14 +559,16 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
   const K = { key: "claude-eye-key", opts: "eye2-opts", convs: "eye2-convs", cur: "eye2-cur", conv: "eye2-conv:" };
   const LABEL = { sonnet: "Sonnet 5.6", opus: "Opus 5.6", haiku: "Haiku 5.5", fable: "Fable 5.2" };
   const MODELS = [
-    ["sonnet", "Sonnet 5.6", "빠르고 똑똑함 — 기본. 인터넷이 필요하면 Opus가 이어서 찾아요"],
-    ["opus", "Opus 5.6", "가장 똑똑함 — 어려운 질문·글쓰기·분석, 직접 웹 검색"],
+    ["opus", "Opus 5.6", "기본 — 가장 똑똑함. 어려운 질문·글쓰기·분석, 직접 웹 검색"],
+    ["sonnet", "Sonnet 5.6", "빠르고 똑똑함 — 인터넷이 필요하면 Opus가 이어서 찾아요"],
     ["haiku", "Haiku 5.5", "가장 가볍고 빠름 — 간단한 질문"],
     ["fable", "Fable 5.2", "깊은 판단·서면 — 생각 깊이는 늘 「깊게」"]];
   const THINK = [["", "기본"], ["low", "빠르게"], ["medium", "보통"], ["high", "깊게"], ["max", "최대"]];
-  let opts = Object.assign({ model: "sonnet", think: "", web: true, account: "auto", speak: "voice", rate: 1.05, autoListen: true,
+  let opts = Object.assign({ model: "opus", think: "", web: true, account: "auto", speak: "voice", rate: 1.05, autoListen: true,
     camStart: false, theme: "auto", attachCam: true, pc: true, ctlManual: false, vGap: 1200, listenBusy: true, barge: true, openMic: true }, ls.json(K.opts, {}));
   const saveOpts = () => ls.set(K.opts, JSON.stringify(opts));
+  // 12-23a: 사용자 「전부 opus 5.6 high 로 변경하자」 — 폰에 저장돼 있던 모델·생각 깊이를 한 번만 Opus 5.6·기본(=high)으로. 그 뒤에 고른 것은 그대로 둔다.
+  if (opts.mdlReset !== "2026-12-23a") { opts.model = "opus"; opts.think = ""; opts.mdlReset = "2026-12-23a"; saveOpts(); }
   let key = null, CFG = null, API = "", H = {};
   let TUN = null, mode = "none", lastTunErr = "", lastHello = 0, relayVer = "", memOn = true;
   let pcAvail = false, pcsN = 0, devState = "", devHow = "";
