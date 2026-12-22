@@ -538,7 +538,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
 <script>
 (() => {
   "use strict";
-  const APPVER = "2026-12-22d";
+  const APPVER = "2026-12-22e";
   const INJV = "2026-12-22a";                        // 12-22: 이 판부터의 중계가 도는 PC 일에 이어 말하기(inject)를 앎
   const PWV = "2026-12-15a";                         // 12-15a: 이 판부터의 중계가 비밀번호 보기(pw·pwlist)를 앎
   const pwOpen = new Set();                          // 12-15a: 지금 값이 보이는 비밀번호 카드의 「지우기」 함수들
@@ -2196,7 +2196,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     if (opts.barge && readLog.some(x => x.t0 && !x.t1)) {   // 폰이 소리 내어 읽는 중 — 그 소리보다 뚜렷이 큰 소리면 사람이 끼어든 것
       const sm = OM.last4.reduce((a, b) => a + b, 0) / OM.last4.length;
       if (OM.learn < 22) { OM.learn++; OM.ek = Math.max(OM.ek, sm); }          // 처음 0.7초는 폰 소리 크기를 잰다
-      else if (sm > Math.max(OM.ek * 1.45, OM.noise * 5, 0.006)) { if (++OM.hot >= 4 && !(OM.seg && (OM.seg.hold || OM.seg.barge))) omHot(now, sm); }
+      else if (sm > Math.max(OM.ek * 1.45, OM.noise * 5, OM.ek < 0.002 ? 0.004 : 0.006)) { if (++OM.hot >= (OM.ek < 0.002 ? 3 : 4) && !(OM.seg && (OM.seg.hold || OM.seg.barge))) omHot(now, sm); }
       else { OM.hot = Math.max(0, OM.hot - 0.5); if (sm < OM.ek * 1.15) OM.ek = Math.max(OM.ek * 0.9985, sm); else if (!OM.hot) OM.ek *= 1.003; }
     } else OM.hot = 0;
     if (OM.seg && (reading() || now < lastReadAt + 700)) OM.seg.rd = true;
@@ -2209,8 +2209,11 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     const fr = (OM.seg ? OM.seg.fr : OM.ring).slice(-13);
     OM.hot = 0; omSeg(fr, now); Object.assign(OM.seg, { rd: true, hold: now, sm, need: 420 }); omHold();
   }
+  // 12-22e: 잘못 멈춘 소리의 크기를 폰 소리 크기로 외우던 것을 고침 — 폰 22:24:30, 큰 소리 한 번(0.17)을 외운 뒤로는 그 1.45배로 말해야 멈춰 4.7초 걸림.
+  //   읽던 글로 들린 소리(진짜 폰 소리)일 때만 그대로 외우고, 아니면 조금만 올린다.
+  const omLearn = (s, echo) => { if (s.sm) OM.ek = Math.max(OM.ek, echo ? s.sm : Math.min(s.sm, Math.max(OM.ek * 1.6, 0.003))); };
   function omUnhold(s, end, tx) {
-    omNote("다시읽음", tx || "(소리)"); OM.ek = Math.max(OM.ek, s.sm); if (utt && !utt.fin) utt = null; sessInter = "";
+    omNote("다시읽음" + Math.round(s.sm * 1e4), tx || "(소리)"); omLearn(s, !!tx && omDist(omRef(s.t0), jamo(normE(tx))) < 0.5); if (utt && !utt.fin) utt = null; sessInter = "";
     omCut(s, end); omResume();
   }
   function omCut(s, from, open) {                    // from 번째 조각 앞은 버린다. open = 남은 소리로 바로 새 토막
@@ -2226,8 +2229,8 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     if (!s || OM.flying || now < OM.retryAt || (s.fr.length - s.sent) * 32 < s.need) return;
     const g = OM.gen, end = s.fr.length, buf = new Int16Array((end - s.sent) * OMF);
     for (let i = s.sent; i < end; i++) buf.set(s.fr[i], (i - s.sent) * OMF);
-    OM.flying = true; let r = null;
-    try { r = (await tun("stt", { sid: s.sid, off: s.sent * OMF * 2, hint: s.rd && !s.barge ? undefined : omHint() }, new Uint8Array(buf.buffer), 6000)).o; } catch (e) {}
+    OM.flying = true; let r = null; const hint = s.rd && !s.barge ? undefined : omHint();
+    try { r = (await tun("stt", { sid: s.sid, off: s.sent * OMF * 2, hint }, new Uint8Array(buf.buffer), 6000)).o; } catch (e) {}
     if (g !== OM.gen) return;
     OM.flying = false;
     if (!r || !r.ok) {
@@ -2239,7 +2242,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     }
     OM.errs = OM.loadT = 0; OM.lat = Date.now() - now; OM.n++;
     if (OM.seg !== s) return;
-    s.sent = end; omHeard(s, r, end);
+    s.sent = end; s.hinted = !!hint; omHeard(s, r, end);
   }
   // 폰이 읽은 글과 견주기 — 자모로 풀어 조금 잘못 들린 것도 폰 소리로 안다. 견주는 글은 그 토막과 겹쳐 읽은 문장만.
   const jamo = s => { let o = ""; for (const c of s) { const k = c.charCodeAt(0) - 44032; o += k >= 0 && k < 11172 ? String.fromCharCode(0x1100 + (k / 588 | 0), 0x1161 + ((k % 588) / 28 | 0)) + (k % 28 ? String.fromCharCode(0x11a7 + k % 28) : "") : c; } return o; };
@@ -2266,12 +2269,12 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     if (STOPW.test(n) || /^(네|넵|예|응|어|그래|맞아|맞아요|좋아|좋아요|계속|계속해|다음|다시)$/.test(n)) return lp > -0.8;
     if (!s.rd) return lp > (n.length <= 3 ? -0.45 : -0.65);
     const d = s.d = omDist(ref, jamo(n));
-    return s.hold ? lp > -0.5 && lp + d * 0.5 > -0.2 : d > 0.2 && lp + d * 0.5 > -0.05;   // hold = 폰 소리보다 뚜렷이 큰 소리였음
+    return s.hold ? lp > (d > 0.6 ? -0.65 : -0.5) && lp + d * 0.5 > -0.2 : d > 0.2 && lp + d * 0.5 > -0.05;   // hold = 폰 소리보다 뚜렷이 큰 소리였음
   }
   let omSorry = 0;
   function omDrop(s, end, tx) {                      // 믿기 어려운 말 — 보내지 않는다. 끊었던 읽기는 그 문장부터 다시
     omNote("버림" + s.lp.toFixed(2) + "/" + s.d.toFixed(2), tx);
-    if (s.hold) OM.ek = Math.max(OM.ek, s.sm);
+    omLearn(s, s.d < 0.5);
     if (utt && !utt.fin) utt = null; sessInter = "";
     const h = OM.held; omCut(s, end, OM.run >= 3);
     if (h) omResume();
@@ -2307,7 +2310,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     const now = Date.now(), dur = end * 32;
     if (ttsHold() || (busy && opts.listenBusy === false)) { omCut(s, end); return; }
     const spEnd = now - (s.fr.length - end) * 32 - r.tail;   // 말이 끝난 시각
-    if (s.hold && !s.barge && (r.st < 0 || !r.text)) { if (dur > 1300) omUnhold(s, end, ""); else s.need = 200; return; }
+    if (s.hold && !s.barge && (r.st < 0 || !r.text)) { if (dur > (now - OM.loudT < 350 ? 2600 : 1300)) omUnhold(s, end, ""); else s.need = 200; return; }   // 아직 소리가 이어지면 더 듣는다
     if (r.st < 0 || !r.text) {                       // 말이 아님(잡음)
       s.need = 300;
       if (dur > 3000) { OM.noise = Math.max(OM.noise, Math.min(0.02, s.sum / s.fr.length)); omCut(s, end - 16); }
@@ -2331,7 +2334,7 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
           else if (s.sus && r.tail > 1200) { omNote("모름", tx); omCut(s, end); }
           return;
         }
-        s.barge = true; s.ref = ref; s.bt = now; bargeN++; bargeMs = Math.max(0, now - (s.t0 + r.st));
+        s.barge = true; s.ref = ref; s.bt = now; bargeN++; bargeMs = Math.max(0, now - (s.t0 + r.st)); s.hm = Math.max(0, (s.hold || now) - (s.t0 + r.st));
         omNote("끊음", tx); if (reading()) omHold();
       }
       tx = v.o ? v.text : s.hold && spEnd - s.hold > 600 ? tx : "";   // 답에 있는 낱말로 말해도 폰이 멈춘 뒤의 말이면 받는다
@@ -2345,12 +2348,13 @@ body.boxtop #scrim{z-index:36}body.boxtop #sBox{z-index:37}body.boxtop #pv{z-ind
     if (s.barge) utt.barge = true;
     sessInter = tx; vIdleT = now; lastAct = now - (s.fr.length - end) * 32 - r.tail;
     const g = endGap(uttText());
+    if (r.tail >= g && s.barge && !s.hinted && !s.again && omHint()) { s.again = true; s.need = 32; return; }   // 끼어든 말이 짧으면 앞 답 참고 없이 받아쓴 채 끝난다 — 한 번 더(「출론」 → 「줄눈」)
     if (r.tail >= g) {
       if (!omTrust(tx, r, s, s.ref)) { omDrop(s, end, tx); return; }
       const u = utt; u.fin = uttText(); utt = null; sessInter = ""; omCut(s, end, OM.run >= 3);
       OM.held = null;
       vtNext = "o=1 w=" + (now - lastAct) + " g=" + g + " l=" + OM.lat + " k=" + (r.took || 0) + " a=" + OM.ec + " n=" + bargeN + " m=" + bargeMs + " e=" + echoN + " c=" + ttsCutN + " t=" + ttsLag +
-        " p=" + Math.round(-s.lp * 100) + " d=" + Math.round(s.d * 100) + " v=" + Math.round(s.sum / s.fr.length * 1e4) + "-" + Math.round(OM.ek * 1e4) + "-" + Math.round(OM.noise * 1e4);   // 받아쓰기 점수(35 = -0.35)·폰 글과 다름·소리 크기(말/폰/잡음)
+        " p=" + Math.round(-s.lp * 100) + " d=" + Math.round(s.d * 100) + (s.hm != null ? " h=" + Math.round(s.hm) : "") + " v=" + Math.round(s.sum / s.fr.length * 1e4) + "-" + Math.round(OM.ek * 1e4) + "-" + Math.round(OM.noise * 1e4);   // 받아쓰기 점수(35 = -0.35)·폰 글과 다름·소리 크기(말/폰/잡음)
       bargeMs = ttsLag = 0; dispatchUtt(u);
     } else {
       s.need = Math.max(96, Math.min(300, g - r.tail));
